@@ -1,0 +1,126 @@
+name: Android build → Release
+
+# Every push to main or a claude/** branch:
+#   1. runs unit tests and builds a signed release APK on Linux,
+#   2. publishes a GitHub Release with DepthStudio.apk (unless the commit says [no release]).
+# Latest APK: https://github.com/<owner>/<repo>/releases/latest/download/DepthStudio.apk
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths-ignore:
+      - "**.md"
+      - "**.txt"
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "What changed (shown on the Release)"
+        required: false
+        default: ""
+      publish:
+        description: "Publish a GitHub Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore upload key (if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "${KEYSTORE_BASE64:-}" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "Signing with the upload key from secrets."
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret: signing with the committed preview key."
+          fi
+
+      - name: Unit tests, lint and release build
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Build numbers keep rising with every run so each APK installs over the last one.
+          export APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))
+          echo "APP_BUILD_NUMBER=$APP_BUILD_NUMBER" >> "$GITHUB_ENV"
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintRelease assembleRelease bundleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/DepthStudio.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/DepthStudio.aab
+          APP_VERSION=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+
+      - name: Keep APK, AAB and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DepthStudio-run-${{ github.run_number }}
+          path: |
+            dist/
+            app/build/reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish release
+        # A commit message containing [no release] is built and checked but not published.
+        if: success() && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[no release]')) || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES_INPUT: ${{ inputs.notes }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          TAG="v${APP_VERSION}-build.${APP_BUILD_NUMBER}"
+          REPO_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+
+          # Release notes: the manual input, else the first paragraph of the commit message.
+          NOTES="${NOTES_INPUT:-}"
+          if [[ -z "$NOTES" ]]; then
+            NOTES="$(printf '%s\n' "${COMMIT_MESSAGE:-Manual build}" | awk 'BEGIN { RS = "" } NR == 1 { print; exit }')"
+          fi
+
+          {
+            printf '%s\n\n' "$NOTES"
+            echo "---"
+            echo "**Version** ${APP_VERSION} (build ${APP_BUILD_NUMBER}) · branch \`${GITHUB_REF_NAME}\` · commit ${GITHUB_SHA::7}"
+            echo
+            echo "**安裝方式：** 在 Android 手機用瀏覽器打開這個頁面，下載 \`DepthStudio.apk\` 後點開安裝（第一次需允許瀏覽器「安裝不明應用程式」）。"
+          } > dist/release-notes.md
+
+          gh release create "$TAG" \
+            dist/DepthStudio.apk \
+            dist/DepthStudio.aab \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Depth Studio Android ${APP_VERSION} (build ${APP_BUILD_NUMBER})" \
+            --notes-file dist/release-notes.md \
+            --latest
+
+          {
+            echo "### ✅ Depth Studio Android ${APP_VERSION} (build ${APP_BUILD_NUMBER})"
+            echo "- Release: ${REPO_URL}/releases/tag/${TAG}"
+            echo "- APK: ${REPO_URL}/releases/download/${TAG}/DepthStudio.apk"
+          } >> "$GITHUB_STEP_SUMMARY"

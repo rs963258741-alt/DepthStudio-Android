@@ -1,0 +1,60 @@
+# Depth Studio Android — 開發與發佈流程（給 Claude 的工作守則）
+
+使用者只會描述「想要的功能／修正」。從改程式到手機可安裝的 APK，其餘步驟都由 Claude 完成：
+
+```
+改程式 → commit/push 到工作分支 → GitHub Actions（ubuntu）測試＋編譯
+       → 失敗：讀 log、修正、再 push（重複到成功）
+       → 成功：自動建立 GitHub Release（DepthStudio.apk + DepthStudio.aab）
+       → 回報 Release 連結；使用者在 Android 手機下載 APK 安裝
+```
+
+## 與 iOS 版的關係
+
+- iOS 版（`rs963258741-alt/DepthStudio-iOS`）是**功能與介面規格的基準**。移植時照 iOS 的行為、文字、配色（`DepthStudioColors`）實作；兩邊的計算結果（距離插值、時間同步、FIT/UDDF 解析）必須一致。
+- 對應關係：SwiftUI → Jetpack Compose；AVFoundation 輸出 → Media3 Transformer + OverlayEffect；Garmin FIT Obj‑C SDK → Garmin FIT Java SDK；PhotosPicker → Android Photo Picker；存相簿 → MediaStore。
+- 移植順序：資料計算邏輯（含單元測試）→ 深度潛水模式 → 泳池平潛 V1。
+
+## 專案結構
+
+- Kotlin + Jetpack Compose，單一 module `app`；套件 `com.bananaflow.depthstudio`。
+- Application ID：`com.bananaflow.depthstudio`；minSdk 26（Android 8.0）、targetSdk 35；只支援直式。
+- 啟動流程：`MainActivity` → `DepthStudioApp`（啟動動畫 → `ModeSelectionScreen` → 各模式畫面）。系統返回鍵從模式畫面回到模式選擇。
+- 目前兩個模式都是 `ModeComingSoonScreen` 佔位畫面。
+
+## 版本號
+
+- 只在 `app/build.gradle.kts` 維護 `versionName`（例如 `0.1.0`）。每次交付使用者可見的變更就遞增。
+- `versionCode` 由 CI 自動產生（`GITHUB_RUN_NUMBER + 100`，環境變數 `APP_BUILD_NUMBER`），不要手動改。
+
+## 簽名
+
+- 目前：沒有設定 Secrets 時，用 repo 內的 `app/preview.keystore`（預覽用金鑰，密碼公開在 build.gradle.kts）。每次 CI 產生的 APK 都能直接覆蓋安裝。
+- 上架 Google Play 前：建立正式 upload key，放進 GitHub Secrets：
+  `ANDROID_KEYSTORE_BASE64`（`base64 -w0 upload.jks`）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
+  設定後 CI 自動改用正式金鑰。換金鑰後使用者手機上的預覽版需先解除安裝一次。
+- 絕對不要把正式金鑰（`*.jks`）commit 進 repo。
+
+## CI：`.github/workflows/android-build.yml`
+
+- 觸發：push 到 `main` 或 `claude/**`（只改 `.md`/`.txt` 不觸發），或手動 `workflow_dispatch`（可填 `notes`）。
+- 執行 `testDebugUnitTest lintRelease assembleRelease bundleRelease`，報告存在 artifact。
+- Release tag：`v<versionName>-build.<N>`，標為 latest。最新 APK 固定網址：
+  `https://github.com/rs963258741-alt/DepthStudio-Android/releases/latest/download/DepthStudio.apk`
+- **Commit message 第一段（到第一個空行為止）會成為 Release 顯示的更新說明**，用繁體中文寫給使用者看；技術細節寫在後面段落。
+- Commit message 含 `[no release]` 時只編譯檢查、不發佈。
+
+### 監看與修正（GitHub MCP 工具）
+
+1. push 後用 `mcp__github__actions_list`（`method: list_workflow_runs`，`resource_id: android-build.yml`，`workflow_runs_filter.branch` = 目前分支）找最新 run。
+2. 一次編譯約 5–10 分鐘；等待時用背景指令計時，不要密集輪詢。
+3. 失敗時：`mcp__github__get_job_logs`（`run_id`、`failed_only: true`、`return_content: true`、`tail_lines: 300`）。
+4. 成功時：`mcp__github__list_releases` 取得最新 Release，回報版本、變更摘要、連結。
+
+## 本機（Linux 容器）限制
+
+容器連不到 dl.google.com，沒有 Android SDK，無法在本機編譯；是否能編譯只能靠 CI 驗證。
+
+## 需要實機驗證的項目
+
+選片、FIT/UDDF 實檔匯入、4K MP4 輸出與存入相簿、啟動畫面與 App 圖示。交付時提醒使用者實測並回報（截圖或錄影）。

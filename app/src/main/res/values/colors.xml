@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same palette as iOS DepthStudioColors -->
+    <color name="ds_background">#FF060E14</color>
+    <color name="ds_icon_background">#FF000000</color>
+</resources>

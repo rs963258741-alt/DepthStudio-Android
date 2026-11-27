@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# Real release/upload keys must never be committed (they live in GitHub Secrets).
+*.jks
+release.keystore

@@ -258,7 +258,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                     HudPainter.draw(canvas, size.width.toFloat(), size.height.toFloat(), items, hudNow)
                 }, store) { progress = it }
                 exportedUri = outcome.uri
-                exportInfo = "MP4 已完成：${outcome.fileName}（$spec，${outcome.summary}），已通過影片軌、尺寸、音訊檢查。"
+                exportInfo = "MP4 已完成：${outcome.fileName}（${spec}，${outcome.summary}），已通過影片軌、尺寸、音訊檢查。"
                 status = "影片已另存為新的相簿影片（${outcome.fileName}，Movies/DepthStudio），原始影片沒有被修改。"
             } catch (e: Exception) {
                 error = "影片輸出失敗：${e.message}"
@@ -355,9 +355,9 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                     val applied = hud.applyingPreset(slot, store)
                     if (applied != null) {
                         updateHud(applied)
-                        status = "已套用預設$slot。"
+                        status = "已套用預設${slot}。"
                     } else {
-                        status = "預設$slot 尚未設定；請先按「將目前排版設為預設$slot」。"
+                        status = "預設$slot 尚未設定；請先按「將目前排版設為預設${slot}」。"
                     }
                 }
                 if (playback.hasVideo) {

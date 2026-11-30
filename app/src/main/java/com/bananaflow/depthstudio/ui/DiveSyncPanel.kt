@@ -141,7 +141,7 @@ fun DiveSyncPanel(
     fun applyTypedDelay() {
         val value = DiveSyncState.parseDelay(delayText)
         if (value == null) {
-            show("無法辨識「$delayText」，請輸入秒數，例如 +7.3 或 -12（範圍 ±3600 秒）。", isError = true)
+            show("無法辨識「${delayText}」，請輸入秒數，例如 +7.3 或 -12（範圍 ±3600 秒）。", isError = true)
             return
         }
         val next = state.withDelay(value)
@@ -178,7 +178,7 @@ fun DiveSyncPanel(
             )
             SmallButton(if (time == null) "擷取時間" else "重新擷取", { capture(anchor) }, enabled = hasVideo, filled = true)
             Box {
-                Icon(Icons.Filled.MoreVert, "$title選項", tint = DepthStudioColors.Muted,
+                Icon(Icons.Filled.MoreVert, "${title}選項", tint = DepthStudioColors.Muted,
                     modifier = Modifier.size(28.dp).clip(CircleShape).clickable { menuOpen = true }.padding(2.dp))
                 DropdownMenu(menuOpen, { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("輸入時間…") }, onClick = {
@@ -414,14 +414,14 @@ fun DiveSyncPanel(
                     when (target) {
                         is SyncEntry.Video -> {
                             val seconds = PoolFormat.parseTime(entryText, videoDuration)
-                            if (seconds == null) show("無法辨識時間「$entryText」，請輸入例如 00:42.3（分:秒.小數）或 42.3（秒）。", isError = true)
+                            if (seconds == null) show("無法辨識時間「${entryText}」，請輸入例如 00:42.3（分:秒.小數）或 42.3（秒）。", isError = true)
                             else apply(seconds, target.anchor)
                         }
                         SyncEntry.WatchPoint -> {
                             val seconds = PoolFormat.parseTime(entryText, landmarks?.lastSampleTime)
                             val marks = landmarks
                             when {
-                                seconds == null -> show("無法辨識時間「$entryText」。", isError = true)
+                                seconds == null -> show("無法辨識時間「${entryText}」。", isError = true)
                                 marks != null && (seconds < marks.firstSampleTime - 0.05 || seconds > marks.lastSampleTime + 0.05) ->
                                     show("手錶時間 ${DiveSyncState.clock(seconds)} 不在手錶紀錄範圍內（${DiveSyncState.clock(marks.firstSampleTime)}–${DiveSyncState.clock(marks.lastSampleTime)}），未套用。", isError = true)
                                 else -> {

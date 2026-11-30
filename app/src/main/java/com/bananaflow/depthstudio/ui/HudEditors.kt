@@ -67,7 +67,7 @@ fun HudPresetButtons(savedSlots: Set<Int>, onSave: (Int) -> Unit, onApply: (Int)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1, 2).forEach { slot ->
                 val saved = slot in savedSlots
-                PillButton(if (saved) "預設$slot" else "預設$slot（未設定）", { onApply(slot) }, Modifier.weight(1f),
+                PillButton(if (saved) "預設$slot" else "預設${slot}（未設定）", { onApply(slot) }, Modifier.weight(1f),
                     selected = saved, enabled = saved, icon = Icons.Filled.Layers, color = if (saved) DepthStudioColors.Cyan else DepthStudioColors.Muted)
             }
         }
@@ -80,7 +80,7 @@ fun PresetConfirmDialog(slot: Int?, onConfirm: (Int) -> Unit, onDismiss: () -> U
     if (slot == null) return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("將目前排版設為預設$slot？") },
+        title = { Text("將目前排版設為預設${slot}？") },
         text = {
             Text(
                 if (slot == 1) "儲存目前的位置、大小、旋轉、顯示欄位與字體顏色／陰影／對比。之後按「預設1」或「恢復預設位置」就會回到這個排版，重新啟動 App 也一樣。"
@@ -105,7 +105,7 @@ private val paletteColors = listOf(
 @Composable
 fun HudStyleEditor(itemTitle: String, style: HUDItemStyle, originalColor: HUDColor, onChange: (HUDItemStyle) -> Unit, onApplyToAll: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("「$itemTitle」的字體顏色、陰影與對比", color = DepthStudioColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("「${itemTitle}」的字體顏色、陰影與對比", color = DepthStudioColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Text("字體顏色", color = Color.White, fontSize = 12.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             paletteColors.forEach { color ->
@@ -190,7 +190,7 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
         var next = settings
         for (item in definitions) next = next.withStyle(style, item.id)
         onChange(next)
-        onStatus("已將「$title」的字體顏色、陰影與對比套用到所有欄位。")
+        onStatus("已將「${title}」的字體顏色、陰影與對比套用到所有欄位。")
     }
     Divider()
     SliderRow("HUD 透明度", settings.opacity, 0.2..1.0, "%", 100.0) { onChange(settings.withLayout(opacity = it)) }

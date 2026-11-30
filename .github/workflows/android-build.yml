@@ -66,7 +66,7 @@ jobs:
           export APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))
           echo "APP_BUILD_NUMBER=$APP_BUILD_NUMBER" >> "$GITHUB_ENV"
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintRelease assembleRelease bundleRelease
+          ./gradlew --no-daemon --stacktrace :core:test testDebugUnitTest lintRelease assembleRelease bundleRelease
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/DepthStudio.apk
           cp app/build/outputs/bundle/release/app-release.aab dist/DepthStudio.aab
@@ -81,6 +81,7 @@ jobs:
           path: |
             dist/
             app/build/reports/
+            core/build/reports/
           if-no-files-found: warn
           retention-days: 14
 

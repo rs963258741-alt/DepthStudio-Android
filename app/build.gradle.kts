@@ -21,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 35
         // The only place the user-visible version is maintained.
-        versionName = "0.1.0"
+        versionName = "1.7.0"
         versionCode = appBuildNumber
     }
 
@@ -64,6 +64,13 @@ android {
     buildFeatures {
         compose = true
     }
+    lint {
+        // Media3 marks most of its API @UnstableApi; the app opts in where it uses it.
+        disable += "UnsafeOptInUsageError"
+    }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -72,6 +79,14 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Video: ExoPlayer for the preview, Transformer + effects for the export (HUD overlay).
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-transformer:1.4.1")
+    implementation("androidx.media3:media3-effect:1.4.1")
+    implementation("androidx.media3:media3-common:1.4.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")

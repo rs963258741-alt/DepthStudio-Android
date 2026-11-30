@@ -61,7 +61,7 @@ fun ModeSelectionScreen(onSelect: (DiveMode) -> Unit) {
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("選擇潛水模式", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             Text(
-                "兩種模式使用不同的數據與 HUD 介面。進入後可從右上角的模式按鈕或返回鍵回到這裡。",
+                "兩種模式使用不同的數據與 HUD 介面。進入後可從右上角的模式按鈕回到這裡。",
                 color = DepthStudioColors.Muted, fontSize = 13.sp,
             )
         }

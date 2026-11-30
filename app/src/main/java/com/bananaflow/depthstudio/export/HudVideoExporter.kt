@@ -1,0 +1,231 @@
+package com.bananaflow.depthstudio.export
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.TextureOverlay
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import com.bananaflow.depthstudio.core.ExportNaming
+import com.bananaflow.depthstudio.core.KeyValueStore
+import com.bananaflow.depthstudio.core.PixelSize
+import com.google.common.collect.ImmutableList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.floor
+
+/** Draws the HUD of one moment (video seconds) onto a transparent canvas of the output size. */
+fun interface HudFrameDrawer {
+    fun draw(canvas: Canvas, videoTime: Double)
+}
+
+class ExportFailure(message: String) : Exception(message)
+
+data class ExportOutcome(val uri: Uri, val fileName: String, val size: PixelSize, val summary: String)
+
+/**
+ * Exports the source video in the chosen shape at the source's quality, with the HUD drawn on
+ * every frame (mirrors iOS `DiveVideoExporter.exportVideo`): Media3 Transformer crops the
+ * video to the output frame (centre crop, like the preview) and an overlay draws the HUD of
+ * each frame's time with the same code as the preview. The audio is kept. The result is
+ * saved as a new video in Movies/DepthStudio; the source is never changed.
+ */
+@OptIn(UnstableApi::class)
+class HudVideoExporter(private val context: Context) {
+    /** How often the HUD is redrawn (video seconds); values change at most every 0.1 s. */
+    private val hudStep = 1.0 / 20
+
+    suspend fun export(
+        info: VideoInfo,
+        size: PixelSize,
+        drawer: HudFrameDrawer,
+        store: KeyValueStore,
+        progress: (Double) -> Unit,
+    ): ExportOutcome {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val fileName = ExportNaming.nextFileName(info.displayName, store) { name -> existsInMovies(name) || File(exportDir, name).exists() }
+        val output = File(exportDir, fileName)
+        output.delete()
+        try {
+            runTransformer(info, size, drawer, output, progress)
+            progress(1.0)
+            val summary = validate(output, size, info.hasAudio)
+            val uri = withContext(Dispatchers.IO) { saveToMovies(output, fileName) }
+            ExportNaming.recordExport(fileName, info.displayName, store)
+            return ExportOutcome(uri, fileName, size, summary)
+        } finally {
+            output.delete()
+        }
+    }
+
+    private suspend fun runTransformer(
+        info: VideoInfo, size: PixelSize, drawer: HudFrameDrawer, output: File, progress: (Double) -> Unit,
+    ) = withContext(Dispatchers.Main) {
+        val overlay = HudOverlay(size, drawer, hudStep)
+        val videoEffects = listOf(
+            Presentation.createForWidthAndHeight(size.width, size.height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
+            OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)),
+        )
+        val edited = EditedMediaItem.Builder(MediaItem.fromUri(info.uri))
+            .setEffects(Effects(emptyList(), videoEffects))
+            .build()
+        val mime = if (ExportFrameRate.needsHevc(size.width, size.height, info.frameRate ?: 30.0)) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264
+        suspendCancellableCoroutine { continuation ->
+            val handler = Handler(Looper.getMainLooper())
+            val holder = ProgressHolder()
+            lateinit var transformer: Transformer
+            val poll = object : Runnable {
+                override fun run() {
+                    if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                        progress(holder.progress / 100.0 * 0.98)
+                    }
+                    handler.postDelayed(this, 250)
+                }
+            }
+            transformer = Transformer.Builder(context)
+                .setVideoMimeType(mime)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        handler.removeCallbacks(poll)
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+
+                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                        handler.removeCallbacks(poll)
+                        if (continuation.isActive) continuation.resumeWithException(ExportFailure(describe(exportException)))
+                    }
+                })
+                .build()
+            continuation.invokeOnCancellation {
+                handler.removeCallbacks(poll)
+                transformer.cancel()
+            }
+            transformer.start(edited, output.absolutePath)
+            handler.post(poll)
+        }
+    }
+
+    /** Checks the written file (mirrors iOS validateOutput) and describes it. */
+    private fun validate(output: File, size: PixelSize, sourceHadAudio: Boolean): String {
+        if (!output.exists() || output.length() < 1024) throw ExportFailure("輸出影片是空的，請再試一次。")
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(output.absolutePath)
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            val (dw, dh) = if (rotation % 180 != 0) h to w else w to h
+            if (dw <= 0 || dh <= 0) throw ExportFailure("輸出影片無法讀取影像軌。")
+            if (retriever.getFrameAtTime(0) == null) throw ExportFailure("輸出影片無法解碼首個影格。")
+            val audio = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
+            if (sourceHadAudio && !audio) throw ExportFailure("來源影片含有音訊，但輸出影片沒有保留音訊軌。")
+            val note = if (dw != size.width || dh != size.height) "（裝置編碼器改用 ${dw}×${dh}）" else ""
+            return "${dw}×${dh}$note"
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun existsInMovies(name: String): Boolean = runCatching {
+        context.contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Video.Media._ID),
+            "${MediaStore.Video.Media.DISPLAY_NAME} = ?", arrayOf(name), null,
+        )?.use { it.count > 0 } ?: false
+    }.getOrDefault(false)
+
+    /** Saves the export as a new video in Movies/DepthStudio (the source is never touched). */
+    private fun saveToMovies(file: File, name: String): Uri {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/DepthStudio")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "DepthStudio").apply { mkdirs() }
+                @Suppress("DEPRECATION")
+                put(MediaStore.Video.Media.DATA, File(dir, name).absolutePath)
+            }
+        }
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw ExportFailure("無法在相簿建立影片項目。")
+        try {
+            resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                ?: throw ExportFailure("無法寫入相簿影片。")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            }
+            return uri
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw if (e is ExportFailure) e else ExportFailure("存入相簿失敗：${e.message}")
+        }
+    }
+
+    companion object {
+        fun describe(error: ExportException): String = when (error.errorCode) {
+            ExportException.ERROR_CODE_DECODER_INIT_FAILED, ExportException.ERROR_CODE_DECODING_FAILED,
+            ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+                "此裝置無法解碼這部影片的影像（${error.errorCodeName}）。"
+            ExportException.ERROR_CODE_ENCODER_INIT_FAILED, ExportException.ERROR_CODE_ENCODING_FAILED,
+            ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED ->
+                "此裝置的編碼器無法輸出這個尺寸或影格率（${error.errorCodeName}）。請改用較小的版型或較低影格率的影片。"
+            ExportException.ERROR_CODE_IO_FILE_NOT_FOUND, ExportException.ERROR_CODE_IO_NO_PERMISSION ->
+                "無法讀取來源影片，請重新選擇影片。"
+            else -> "輸出工作失敗：${error.errorCodeName}（${error.message ?: ""}）"
+        }
+    }
+}
+
+/**
+ * The HUD as a Media3 overlay: a transparent bitmap of the output size, redrawn when the HUD
+ * time (quantized to [step]) changes. Two bitmaps alternate so a changed HUD is always a new
+ * bitmap object for the overlay to upload.
+ */
+@OptIn(UnstableApi::class)
+private class HudOverlay(private val size: PixelSize, private val drawer: HudFrameDrawer, private val step: Double) : BitmapOverlay() {
+    private val buffers = arrayOfNulls<Bitmap>(2)
+    private var current = -1
+    private var lastKey = Long.MIN_VALUE
+
+    override fun getBitmap(presentationTimeUs: Long): Bitmap {
+        val seconds = presentationTimeUs / 1_000_000.0
+        val key = floor(seconds / step).toLong()
+        val shown = buffers.getOrNull(current)
+        if (key == lastKey && shown != null) return shown
+        val next = if (current == 0) 1 else 0
+        val bitmap = buffers[next] ?: Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).also { buffers[next] = it }
+        bitmap.eraseColor(Color.TRANSPARENT)
+        drawer.draw(Canvas(bitmap), key * step)
+        current = next
+        lastKey = key
+        return bitmap
+    }
+}

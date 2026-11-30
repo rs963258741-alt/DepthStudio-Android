@@ -35,6 +35,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.IntBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.floor
@@ -212,6 +215,7 @@ class HudVideoExporter(private val context: Context) {
 @OptIn(UnstableApi::class)
 private class HudOverlay(private val size: PixelSize, private val drawer: HudFrameDrawer, private val step: Double) : BitmapOverlay() {
     private val buffers = arrayOfNulls<Bitmap>(2)
+    private var pixels: IntBuffer? = null
     private var current = -1
     private var lastKey = Long.MIN_VALUE
 
@@ -224,8 +228,35 @@ private class HudOverlay(private val size: PixelSize, private val drawer: HudFra
         val bitmap = buffers[next] ?: Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).also { buffers[next] = it }
         bitmap.eraseColor(Color.TRANSPARENT)
         drawer.draw(Canvas(bitmap), key * step)
+        unpremultiply(bitmap)
         current = next
         lastKey = key
         return bitmap
+    }
+
+    /**
+     * Media3's overlay shader mixes `overlay.rgb * a + video * (1 - a)` (straight alpha), but
+     * Android bitmaps hold premultiplied colour and are uploaded as they are. Stores the straight
+     * colour in the bitmap's memory so semi-transparent parts (glows, the HUD's opacity) are not
+     * darkened in the export. Only partly transparent pixels change.
+     */
+    private fun unpremultiply(bitmap: Bitmap) {
+        val count = bitmap.width * bitmap.height
+        val buffer = pixels?.takeIf { it.capacity() == count }
+            ?: ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asIntBuffer().also { pixels = it }
+        buffer.rewind()
+        bitmap.copyPixelsToBuffer(buffer)
+        for (i in 0 until count) {
+            val v = buffer.get(i)
+            val a = v ushr 24
+            if (a == 0 || a == 255) continue
+            // Memory order of ARGB_8888 is R, G, B, A: as a little-endian int, 0xAABBGGRR.
+            val r = minOf(255, (v and 0xFF) * 255 / a)
+            val g = minOf(255, ((v shr 8) and 0xFF) * 255 / a)
+            val b = minOf(255, ((v shr 16) and 0xFF) * 255 / a)
+            buffer.put(i, (a shl 24) or (b shl 16) or (g shl 8) or r)
+        }
+        buffer.rewind()
+        bitmap.copyPixelsFromBuffer(buffer)
     }
 }

@@ -17,10 +17,20 @@
 
 ## 專案結構
 
-- Kotlin + Jetpack Compose，單一 module `app`；套件 `com.bananaflow.depthstudio`。
+- 兩個 module：
+  - `:core`（純 Kotlin，不需 Android SDK）：FIT（Garmin FIT Java SDK）／UDDF 解析、`DiveSessionSplitter`、`DiveSyncState`（Smart Sync）、`PoolTimeline`／`PoolFormat`、`FrameMotion`（泳池 AI 速率的影格比對）、`ExportNaming`、`ExportSizing`、HUD 設定與預設排版。單元測試在 `core/src/test`（含 iOS 的 Garmin 去識別化 fixture）。
+  - `:app`（Compose）：`hud/`（HUD 繪製，預覽與輸出**共用同一套程式**）、`export/`（Media3 Transformer 輸出、`VideoInfo`、`PoolMotionAnalyzer`）、`ui/`（`DepthModeScreen`、`PoolModeScreen`、`DiveSyncPanel`、`HudStage`、共用元件）。
 - Application ID：`com.bananaflow.depthstudio`；minSdk 26（Android 8.0）、targetSdk 35；只支援直式。
-- 啟動流程：`MainActivity` → `DepthStudioApp`（啟動動畫 → `ModeSelectionScreen` → 各模式畫面）。系統返回鍵從模式畫面回到模式選擇。
-- 目前兩個模式都是 `ModeComingSoonScreen` 佔位畫面。
+- 啟動流程：`MainActivity` → `DepthStudioApp`（啟動動畫 → `ModeSelectionScreen` → `DepthModeScreen`／`PoolModeScreen`）。返回鍵在模式畫面會詢問是否回到模式選擇。
+- 說明文字：`HelpText(...)`（預設隱藏，「?」按鈕顯示），對應 iOS 的 `.helpText()`。
+- 與 iOS 的差異：字體顏色用色盤（Android 沒有系統調色盤）；泳池 AI 分析用區塊比對光流（`FrameMotion`），iOS 用 Apple Vision；輸出存到相簿的 Movies/DepthStudio。
+
+## 本機檢查（不需 Android SDK）
+
+容器連不到 Google Maven／dl.google.com，無法用 Gradle 編譯 `:app`。可以：
+- `:core` 用 kotlinc 直接編譯並跑 JUnit（kotlinc 從 GitHub release 下載、相依 jar 從 Maven Central 下載）。
+- `hud/`、`export/`（非 Compose、非 Media3 的檔案）可用 Robolectric 的 `android-all` jar 當 classpath 做型別檢查。
+- Compose／Media3 的編譯錯誤只能靠 CI。
 
 ## 版本號
 
@@ -38,7 +48,7 @@
 ## CI：`.github/workflows/android-build.yml`
 
 - 觸發：push 到 `main` 或 `claude/**`（只改 `.md`/`.txt` 不觸發），或手動 `workflow_dispatch`（可填 `notes`）。
-- 執行 `testDebugUnitTest lintRelease assembleRelease bundleRelease`，報告存在 artifact。
+- 執行 `:core:test testDebugUnitTest lintRelease assembleRelease bundleRelease`，報告存在 artifact。
 - Release tag：`v<versionName>-build.<N>`，標為 latest。最新 APK 固定網址：
   `https://github.com/rs963258741-alt/DepthStudio-Android/releases/latest/download/DepthStudio.apk`
 - **Commit message 第一段（到第一個空行為止）會成為 Release 顯示的更新說明**，用繁體中文寫給使用者看；技術細節寫在後面段落。
@@ -50,10 +60,6 @@
 2. 一次編譯約 5–10 分鐘；等待時用背景指令計時，不要密集輪詢。
 3. 失敗時：`mcp__github__get_job_logs`（`run_id`、`failed_only: true`、`return_content: true`、`tail_lines: 300`）。
 4. 成功時：`mcp__github__list_releases` 取得最新 Release，回報版本、變更摘要、連結。
-
-## 本機（Linux 容器）限制
-
-容器連不到 dl.google.com，沒有 Android SDK，無法在本機編譯；是否能編譯只能靠 CI 驗證。
 
 ## 需要實機驗證的項目
 

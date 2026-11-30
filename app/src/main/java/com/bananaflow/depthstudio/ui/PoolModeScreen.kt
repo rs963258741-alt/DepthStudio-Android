@@ -585,7 +585,7 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
                 HudAppearanceContent(
                     settings = hud, onChange = ::updateHud, definitions = PoolHUDItems.all, selectedId = selected,
                     onSelectId = { selected = it }, editing = editing, onEditingChange = { editing = it },
-                    originalColor = PoolHUDSettings::originalColor, resetAppearance = { PoolHUDSettings() }, store = store,
+                    originalColor = { PoolHUDSettings.originalColor(it) }, resetAppearance = { PoolHUDSettings() }, store = store,
                     savedSlots = savedSlots, onSlotsChanged = { savedSlots = hud.savedPresetSlots(store) }, onStatus = { status = it },
                 )
             }

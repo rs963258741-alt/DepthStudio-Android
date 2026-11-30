@@ -64,12 +64,12 @@ class PlaybackController(private val context: Context) {
             prepare()
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
-                    isPlaying = playing
+                    this@PlaybackController.isPlaying = playing
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
                     val d = this@apply.duration
-                    if (d > 0) duration = d / 1000.0
+                    if (d > 0) this@PlaybackController.duration = d / 1000.0
                 }
             })
         }

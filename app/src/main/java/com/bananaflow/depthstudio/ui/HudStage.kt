@@ -137,7 +137,8 @@ fun HudStage(
                 },
         ) {
             val items = buildItems(size.width, size.height)
-            val placed = drawIntoCanvas { HudPainter.draw(it.nativeCanvas, size.width, size.height, items, layout, liveDrag) }
+            var placed: List<HudPlacement> = emptyList()
+            drawIntoCanvas { placed = HudPainter.draw(it.nativeCanvas, size.width, size.height, items, layout, liveDrag) }
             synchronized(placements) {
                 placements.clear()
                 placements.addAll(placed)

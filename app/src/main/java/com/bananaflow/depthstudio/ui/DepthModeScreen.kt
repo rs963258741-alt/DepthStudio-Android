@@ -404,7 +404,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                 HudAppearanceContent(
                     settings = hud, onChange = ::updateHud, definitions = DepthHUDItems.all, selectedId = selected,
                     onSelectId = { selected = it }, editing = editing, onEditingChange = { editing = it },
-                    originalColor = HUDSettings::originalColor, resetAppearance = { HUDSettings() }, store = store,
+                    originalColor = { HUDSettings.originalColor(it) }, resetAppearance = { HUDSettings() }, store = store,
                     savedSlots = savedSlots, onSlotsChanged = { savedSlots = hud.savedPresetSlots(store) }, onStatus = { status = it },
                 )
             }

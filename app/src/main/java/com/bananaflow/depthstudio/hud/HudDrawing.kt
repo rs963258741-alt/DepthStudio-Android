@@ -22,7 +22,8 @@ import kotlin.math.max
 enum class HudFontDesign { ROUNDED, MONOSPACED, STANDARD, CONDENSED }
 
 object HudFonts {
-    private val cache = HashMap<String, Typeface>()
+    // Used by the preview (main thread) and the export (video thread) at the same time.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
 
     fun typeface(weight: Int, design: HudFontDesign): Typeface = cache.getOrPut("$weight-$design") {
         val base = when (design) {

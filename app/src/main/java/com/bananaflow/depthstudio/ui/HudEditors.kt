@@ -239,12 +239,15 @@ fun IdentityContent(
     typeLabel: String, types: List<String>, type: String, onType: (String) -> Unit,
     identityScale: Double, onScale: (Double) -> Unit, scaleTitle: String, help: String,
 ) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     OutlinedTextField(
         value = name,
         onValueChange = { onName(it.take(30)) },
         placeholder = { Text("姓名（最多 30 字）") },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
+            imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focusManager.clearFocus() }),
         modifier = Modifier.fillMaxWidth(),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = DepthStudioColors.Cyan, focusedTextColor = Color.White, unfocusedTextColor = Color.White),
     )

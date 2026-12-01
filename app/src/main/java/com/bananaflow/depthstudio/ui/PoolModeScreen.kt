@@ -430,6 +430,7 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
                 .fillMaxSize()
                 .systemBarsPadding()
                 .onGloballyPositioned { containerTop = it.boundsInRoot().top }
+                .dismissKeyboardOnTapOrScroll()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -708,12 +709,14 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
 
 @Composable
 private fun NumberField(value: String, onChange: (String) -> Unit, onDone: () -> Unit) {
+    // 完成 closes the keyboard; the value is applied when the field loses focus.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focusManager.clearFocus() }),
         modifier = Modifier.width(84.dp).onFocusLost(onDone),
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = Color.White),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = DepthStudioColors.Cyan),

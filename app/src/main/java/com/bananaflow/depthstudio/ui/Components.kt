@@ -54,6 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import com.bananaflow.depthstudio.core.OutputAspect
 import com.bananaflow.depthstudio.core.StudioFormat
 import kotlin.math.roundToInt
@@ -351,4 +354,36 @@ fun StatusBlock(errorMessage: String?, statusMessage: String) {
 @Composable
 fun Divider() {
     Spacer(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+}
+
+/**
+ * Closes the keyboard when the user taps an empty part of the page or starts scrolling
+ * (like iOS's interactive keyboard dismissal). Buttons and fields keep their own taps.
+ */
+@Composable
+fun Modifier.dismissKeyboardOnTapOrScroll(): Modifier {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val connection = remember(focusManager, keyboard) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y != 0f) {
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    return this
+        .pointerInput(focusManager, keyboard) {
+            detectTapGestures(onTap = {
+                keyboard?.hide()
+                focusManager.clearFocus()
+            })
+        }
+        .nestedScroll(connection)
 }

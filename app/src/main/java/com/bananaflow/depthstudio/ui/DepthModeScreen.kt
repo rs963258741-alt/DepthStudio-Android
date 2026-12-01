@@ -314,6 +314,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                 .fillMaxSize()
                 .systemBarsPadding()
                 .onGloballyPositioned { containerTop = it.boundsInRoot().top }
+                .dismissKeyboardOnTapOrScroll()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -100,6 +100,7 @@ fun DiveSyncPanel(
     videoUri: Uri?,
 ) {
     val help = LocalHelp.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var entry by remember { mutableStateOf<SyncEntry?>(null) }
     var entryText by remember { mutableStateOf("") }
     var delayText by remember { mutableStateOf("") }
@@ -139,6 +140,7 @@ fun DiveSyncPanel(
     }
 
     fun applyTypedDelay() {
+        focusManager.clearFocus()
         val value = DiveSyncState.parseDelay(delayText)
         if (value == null) {
             show("無法辨識「${delayText}」，請輸入秒數，例如 +7.3 或 -12（範圍 ±3600 秒）。", isError = true)

@@ -127,7 +127,12 @@ class HudItem(
     fun render(canvas: Canvas) {
         val visibleShadows = shadows.filter { it.radius > 0.01f && android.graphics.Color.alpha(it.color) > 0 }
         if (visibleShadows.isEmpty()) {
-            draw(canvas)
+            val saveCount = canvas.save()
+            try {
+                draw(canvas)
+            } finally {
+                canvas.restoreToCount(saveCount)
+            }
         } else {
             val cacheKey = "$id|$width|$height|$visibleShadows|$key"
             val composite = HudBitmapCache.get(cacheKey) ?: compose(visibleShadows).also { HudBitmapCache.put(cacheKey, it) }
@@ -144,7 +149,9 @@ class HudItem(
         val content = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(content).apply {
             translate(w / 2f, h / 2f)
+            val saveCount = save()
             draw(this)
+            restoreToCount(saveCount)
         }
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val out = Canvas(result)

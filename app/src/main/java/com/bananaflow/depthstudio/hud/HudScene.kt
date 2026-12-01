@@ -159,13 +159,18 @@ object HudPainter {
             val cy = height * ((point.y + layout.verticalOffset).coerceIn(0.0, 100.0) / 100).toFloat()
             val scale = (transform.scale * layout.fontScale).toFloat()
             val rotation = transform.rotation.toFloat()
-            canvas.save()
+            // restoreToCount undoes the opacity layer and this field's move, rotation and scale
+            // together (a single restore() left the transform in place for the next fields).
+            val saveCount = canvas.save()
             canvas.translate(cx, cy)
             canvas.rotate(rotation)
             canvas.scale(scale, scale)
             if (alpha < 255) canvas.saveLayerAlpha(null, alpha)
-            item.render(canvas)
-            canvas.restore()
+            try {
+                item.render(canvas)
+            } finally {
+                canvas.restoreToCount(saveCount)
+            }
             placements.add(HudPlacement(item.id, cx, cy, item.width, item.height, scale, rotation))
         }
         return placements

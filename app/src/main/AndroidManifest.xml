@@ -13,6 +13,10 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.DepthStudio">
+        <!-- No compatible-media transcoding: the app reads HEVC / HDR videos as they are. -->
+        <property
+            android:name="android.media.property.MEDIA_CAPABILITIES"
+            android:resource="@xml/media_capabilities" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

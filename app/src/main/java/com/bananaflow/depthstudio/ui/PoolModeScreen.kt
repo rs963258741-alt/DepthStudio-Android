@@ -105,6 +105,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val AI_REMINDER = "使用此功能容易受到影片中移動的物體干擾，建議畫面都在水中穩定拍攝時再使用。"
 
@@ -197,13 +198,16 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
         error = null
         status = "正在載入影片…"
         scope.launch {
-            val info = withContext(Dispatchers.IO) { VideoInfo.load(context, uri) }
+            // Reading the header takes well under a second even for large 4K files; the time
+            // limit only guards against a provider that never answers.
+            val result = withTimeoutOrNull(60_000) { withContext(Dispatchers.IO) { VideoInfo.load(context, uri) } }
             importingVideo = false
-            if (info == null) {
-                error = "影片匯入失敗：無法讀取影片的尺寸與長度。"
+            if (result == null) {
+                error = "影片匯入失敗：讀取影片資訊逾時或格式無法辨識。若影片在雲端相簿（例如 Google 相簿只有雲端備份），請先下載到手機再匯入。"
                 status = "請重新選取影片，或改用「從檔案選取影片」。"
                 return@launch
             }
+            val info: VideoInfo = result
             analysisJob?.cancel()
             analyzing = false
             motion = null

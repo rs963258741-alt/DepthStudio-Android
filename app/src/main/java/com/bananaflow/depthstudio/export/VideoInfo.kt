@@ -21,7 +21,58 @@ data class VideoInfo(
     val frameDuration: Double get() = 1.0 / (frameRate?.takeIf { it >= 1 } ?: 30.0)
 
     companion object {
-        fun load(context: Context, uri: Uri): VideoInfo? = runCatching {
+        /**
+         * Reads the video's size, rotation, length, frame rate and audio in one pass over the
+         * file's header (MediaExtractor on one file descriptor), falling back to
+         * MediaMetadataRetriever only for what the header did not give. Nothing is decoded and
+         * the file is not copied, so a large 4K file loads as fast as a small one.
+         */
+        fun load(context: Context, uri: Uri): VideoInfo? {
+            val fromExtractor = runCatching { readWithExtractor(context, uri) }.getOrNull()
+            val info = if (fromExtractor != null && fromExtractor.width > 0 && fromExtractor.height > 0 && fromExtractor.durationSeconds > 0) {
+                fromExtractor
+            } else {
+                runCatching { readWithRetriever(context, uri, fromExtractor) }.getOrNull() ?: fromExtractor
+            }
+            return info?.takeIf { it.width > 0 && it.height > 0 }
+        }
+
+        private fun readWithExtractor(context: Context, uri: Uri): VideoInfo? {
+            val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return null
+            descriptor.use { pfd ->
+                val extractor = MediaExtractor()
+                try {
+                    extractor.setDataSource(pfd.fileDescriptor)
+                    var video: MediaFormat? = null
+                    var hasAudio = false
+                    for (i in 0 until extractor.trackCount) {
+                        val format = extractor.getTrackFormat(i)
+                        val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                        if (mime.startsWith("video/") && video == null) video = format
+                        if (mime.startsWith("audio/")) hasAudio = true
+                    }
+                    val format = video ?: return null
+                    val w = format.intOrNull(MediaFormat.KEY_WIDTH) ?: 0
+                    val h = format.intOrNull(MediaFormat.KEY_HEIGHT) ?: 0
+                    val rotation = format.intOrNull(MediaFormat.KEY_ROTATION) ?: 0
+                    val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+                    val rotated = rotation % 180 != 0
+                    return VideoInfo(
+                        uri = uri,
+                        displayName = displayName(context, uri),
+                        width = if (rotated) h else w,
+                        height = if (rotated) w else h,
+                        durationSeconds = durationUs / 1_000_000.0,
+                        frameRate = frameRateOf(format),
+                        hasAudio = hasAudio,
+                    )
+                } finally {
+                    extractor.release()
+                }
+            }
+        }
+
+        private fun readWithRetriever(context: Context, uri: Uri, partial: VideoInfo?): VideoInfo? {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
@@ -31,19 +82,19 @@ data class VideoInfo(
                 val duration = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000.0
                 val audio = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
                 val rotated = rotation % 180 != 0
-                VideoInfo(
+                return VideoInfo(
                     uri = uri,
-                    displayName = displayName(context, uri),
+                    displayName = partial?.displayName ?: displayName(context, uri),
                     width = if (rotated) h else w,
                     height = if (rotated) w else h,
                     durationSeconds = duration,
-                    frameRate = frameRate(context, uri),
-                    hasAudio = audio,
+                    frameRate = partial?.frameRate,
+                    hasAudio = audio || partial?.hasAudio == true,
                 )
             } finally {
                 retriever.release()
             }
-        }.getOrNull()?.takeIf { it.width > 0 && it.height > 0 }
+        }
 
         fun displayName(context: Context, uri: Uri): String? = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -51,24 +102,15 @@ data class VideoInfo(
             }
         }.getOrNull() ?: uri.lastPathSegment
 
-        private fun frameRate(context: Context, uri: Uri): Double? = runCatching {
-            val extractor = MediaExtractor()
-            try {
-                extractor.setDataSource(context, uri, null)
-                for (i in 0 until extractor.trackCount) {
-                    val format = extractor.getTrackFormat(i)
-                    val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-                    if (!mime.startsWith("video/")) continue
-                    if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                        return@runCatching runCatching { format.getInteger(MediaFormat.KEY_FRAME_RATE).toDouble() }
-                            .getOrElse { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }
-                    }
-                }
-                null
-            } finally {
-                extractor.release()
-            }
-        }.getOrNull()
+        private fun MediaFormat.intOrNull(key: String): Int? =
+            if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null
+
+        private fun frameRateOf(format: MediaFormat): Double? {
+            if (!format.containsKey(MediaFormat.KEY_FRAME_RATE)) return null
+            return runCatching { format.getInteger(MediaFormat.KEY_FRAME_RATE).toDouble() }
+                .recoverCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }
+                .getOrNull()
+        }
     }
 }
 

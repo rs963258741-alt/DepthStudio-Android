@@ -22,6 +22,7 @@ import androidx.media3.effect.Presentation
 import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -128,7 +129,12 @@ class HudVideoExporter(private val context: Context) {
                 handler.removeCallbacks(poll)
                 transformer.cancel()
             }
-            transformer.start(edited, output.absolutePath)
+            // HDR phone videos (HDR10+/HLG) are tone-mapped to SDR, so the export works on every
+            // encoder and the HUD keeps the preview's colours.
+            val composition = Composition.Builder(EditedMediaItemSequence(edited))
+                .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+                .build()
+            transformer.start(composition, output.absolutePath)
             handler.post(poll)
         }
     }

@@ -116,7 +116,7 @@ object PoolHUDItems {
     val all = listOf(
         HUDItemDefinition("hudClock", "影片時間"),
         HUDItemDefinition("identityGroup", "姓名、國旗與項目"),
-        HUDItemDefinition("distanceValue", "累積距離數值與單位"),
+        HUDItemDefinition("distanceValue", "累積距離（數值、單位與標籤）"),
         HUDItemDefinition("elapsedValue", "閉氣時間（數值與標籤）"),
         HUDItemDefinition("lapValue", "目前趟次（數值與標籤）"),
         HUDItemDefinition("speedValue", "估算速率（數值與標籤）"),

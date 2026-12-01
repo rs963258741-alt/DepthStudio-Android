@@ -94,7 +94,7 @@ object PoolHudScene {
     fun textSpec(id: String, timeline: PoolTimeline?): HudTextSpec<PoolReading>? {
         if (timeline == null) {
             return when (id) {
-                "distanceValue" -> HudTextSpec("0.0", HudTextLook.distanceValue, unit = "M")
+                "distanceValue" -> HudTextSpec("0.0", HudTextLook.distanceValue, unit = "M", label = "DISTANCE")
                 "profileTitle" -> HudTextSpec("DISTANCE  /  SPEED PROFILE", HudTextLook.title)
                 "averageSpeed" -> HudTextSpec("AVG 0.00 M/S", HudTextLook.small)
                 else -> null
@@ -102,7 +102,7 @@ object PoolHudScene {
         }
         return when (id) {
             "hudClock" -> HudTextSpec("00:00", HudTextLook.clock, { PoolFormat.clock(it.videoTime) })
-            "distanceValue" -> HudTextSpec("0.0", HudTextLook.distanceValue, { PoolFormat.distance(it.distance) }, unit = "M")
+            "distanceValue" -> HudTextSpec("0.0", HudTextLook.distanceValue, { PoolFormat.distance(it.distance) }, unit = "M", label = "DISTANCE")
             "elapsedValue" -> HudTextSpec("00:00", HudTextLook.value, { PoolFormat.clock(it.elapsedSeconds) }, label = "DIVE TIME")
             "lapValue" -> HudTextSpec("01 / 01", HudTextLook.value, { PoolFormat.lap(it) }, label = "LAP")
             "speedValue" -> HudTextSpec("0.00 m/s", HudTextLook.speed, { "${PoolFormat.speed(it.speed)} m/s" }, label = "SPEED")

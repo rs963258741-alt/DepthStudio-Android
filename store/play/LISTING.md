@@ -80,5 +80,6 @@ Everything runs on your phone. No internet needed and no personal data collected
 | 項目 | 規格 | 檔案 |
 |---|---|---|
 | 應用程式圖示 | 512×512 PNG | `store/play/icon-512.png` |
-| 主題圖片 | 1024×500 PNG | `store/play/feature-graphic-1024x500.png` |
+| 主題圖片（中文） | 1024×500 PNG | `store/play/feature-graphic-zh-TW-1024x500.png`（中文（台灣）商店資訊） |
+| 主題圖片（英文） | 1024×500 PNG | `store/play/feature-graphic-en-US-1024x500.png`（英文 en-US 商店資訊） |
 | 手機螢幕截圖 | 至少 2 張（建議 4–8 張），9:16，長邊 1080–3840 px | **需要在手機上截圖**（見 PLAY-CONSOLE-GUIDE.md） |

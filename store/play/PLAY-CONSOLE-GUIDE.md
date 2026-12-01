@@ -36,7 +36,7 @@ GitHub → `DepthStudio-Android` → Settings → Secrets and variables → Acti
 | 健康 | 否（不是健康／醫療 App） |
 
 ## 5. 商店資訊
-依 `store/play/LISTING.md` 貼上文字，上傳 `icon-512.png` 與 `feature-graphic-1024x500.png`。
+依 `store/play/LISTING.md` 貼上文字，上傳 `icon-512.png`；主題圖片在中文（台灣）上傳 `feature-graphic-zh-TW-1024x500.png`，在英文 en-US 翻譯上傳 `feature-graphic-en-US-1024x500.png`。
 
 **手機截圖（需要你截圖）**：建議 6 張，用手機直式截圖：
 1. 模式選擇畫面

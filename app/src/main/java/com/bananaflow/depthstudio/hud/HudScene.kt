@@ -51,7 +51,7 @@ object DepthHudScene {
     }
 
     fun textSpec(id: String): HudTextSpec<DiveReading>? = when (id) {
-        "depthValue" -> HudTextSpec("--.-", HudTextLook.depthValue, { it.depthMeters.fixed(1) }, unit = "M")
+        "depthValue" -> HudTextSpec("--.-", HudTextLook.depthValue, { it.depthMeters.fixed(1) }, unit = "M", label = "DEPTH")
         "elapsedValue" -> HudTextSpec("--:--", HudTextLook.value, { timeLabel(it.elapsedSeconds) }, label = "DIVE TIME")
         "tempValue" -> HudTextSpec("--", HudTextLook.value, { r -> r.temperatureCelsius?.let { it.fixed(1) + "°" } ?: "--" }, label = "WATER TEMP")
         "speedValue" -> HudTextSpec("0.0 m/s", HudTextLook.speed, { (it.verticalSpeedMetersPerSecond ?: 0.0).fixed(1) + " m/s" },
@@ -82,7 +82,7 @@ object DepthHudScene {
                 else -> {
                     val spec = textSpec(def.id) ?: return@mapNotNull null
                     val text = reading?.let { spec.live?.invoke(it) } ?: spec.text
-                    if (spec.label != null) HudItems.labeled(def.id, text, spec.look, spec.label, HudTextLook.label, spec.labelFirst, style, unit)
+                    if (spec.label != null) HudItems.labeled(def.id, text, spec.look, spec.label, HudTextLook.label, spec.labelFirst, style, unit, spec.unit)
                     else HudItems.text(def.id, text, spec.look, style, unit, spec.unit)
                 }
             }
@@ -136,7 +136,7 @@ object PoolHudScene {
                 else -> {
                     val spec = textSpec(def.id, timeline) ?: return@mapNotNull null
                     val text = reading?.let { spec.live?.invoke(it) } ?: placeholder(def.id, spec)
-                    if (spec.label != null) HudItems.labeled(def.id, text, spec.look, spec.label, HudTextLook.label, spec.labelFirst, style, unit)
+                    if (spec.label != null) HudItems.labeled(def.id, text, spec.look, spec.label, HudTextLook.label, spec.labelFirst, style, unit, spec.unit)
                     else HudItems.text(def.id, text, spec.look, style, unit, spec.unit)
                 }
             }

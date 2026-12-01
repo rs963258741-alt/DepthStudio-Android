@@ -95,7 +95,7 @@ data class HUDItemDefinition(val id: String, val title: String)
 object DepthHUDItems {
     val all = listOf(
         HUDItemDefinition("identityGroup", "姓名、國旗與潛水種類"),
-        HUDItemDefinition("depthValue", "即時深度數值與單位"),
+        HUDItemDefinition("depthValue", "即時深度（數值、單位與標籤）"),
         HUDItemDefinition("elapsedValue", "潛水時間（數值與標籤）"),
         HUDItemDefinition("tempValue", "水溫（數值與標籤）"),
         HUDItemDefinition("speedValue", "深度變化速度（數值與標籤）"),

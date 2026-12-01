@@ -67,28 +67,52 @@ object HudItems {
         }
     }
 
-    /** A value with its label as one block (HUDLabeledValueView): centred, one above the other. */
+    /**
+     * A value with its label as one block (HUDLabeledValueView): centred, one above the other.
+     * With [unitLabel] the value line is "value unit" (the unit on the value's baseline at its
+     * bottom right, in [unitLook]), so value, unit and label move together.
+     */
     fun labeled(
         id: String, value: String, look: HudTextLook, label: String, labelLook: HudTextLook,
         labelFirst: Boolean, style: HUDItemStyle, unit: Double,
+        unitLabel: String? = null, unitLook: HudTextLook = HudTextLook.unitLetter,
     ): HudItem {
         val point = HUDMetrics.point(unit)
         val valuePaint = look.paint(unit)
         val labelPaint = labelLook.paint(unit)
+        val unitPaint = unitLook.paint(unit)
         val labelHeight = labelPaint.lineHeight()
         val valueHeight = valuePaint.lineHeight()
         val gap = (unit * 0.006).toFloat()
         val height = labelHeight + gap + valueHeight
-        val width = max(valuePaint.measureText(value), labelPaint.measureText(label))
+        val valueWidth = valuePaint.measureText(value)
+        val unitGap = if (unitLabel != null) unitPaint.measureText(" ") else 0f
+        val unitWidth = if (unitLabel != null) unitPaint.measureText(unitLabel) else 0f
+        val lineWidth = valueWidth + unitGap + unitWidth
+        val width = max(lineWidth, labelPaint.measureText(label))
         val labelCenter = if (labelFirst) labelHeight / 2 else valueHeight + gap + labelHeight / 2
         val valueCenter = if (labelFirst) labelHeight + gap + valueHeight / 2 else valueHeight / 2
+        val valueGlow = glowOf(style, look.glow, look.glowRadius, point)
+        val unitGlow = glowOf(style, unitLook.glow, unitLook.glowRadius, point)
         return HudItem(id, width, height, itemShadows(style, point, look.darkShadow),
-            key = "$value|$look|$label|$labelLook|$labelFirst|$style|$unit") { canvas ->
+            key = "$value|$look|$label|$labelLook|$labelFirst|$style|$unit|$unitLabel|$unitLook") { canvas ->
             val top = -height / 2
             HudDraw.centeredText(canvas, label, 0f, top + labelCenter, labelPaint, style.text(labelLook.color).argb,
                 glowOf(style, labelLook.glow, labelLook.glowRadius, point))
-            HudDraw.centeredText(canvas, value, 0f, top + valueCenter, valuePaint, style.text(look.color).argb,
-                glowOf(style, look.glow, look.glowRadius, point))
+            if (unitLabel == null) {
+                HudDraw.centeredText(canvas, value, 0f, top + valueCenter, valuePaint, style.text(look.color).argb, valueGlow)
+            } else {
+                val baseline = valuePaint.baselineCentered(top + valueCenter)
+                val left = -lineWidth / 2
+                valuePaint.textAlign = Paint.Align.LEFT
+                valuePaint.color = style.text(look.color).argb
+                valuePaint.setShadowLayer(valueGlow.radius.coerceAtLeast(0.01f), 0f, 0f, valueGlow.color)
+                canvas.drawText(value, left, baseline, valuePaint)
+                unitPaint.textAlign = Paint.Align.LEFT
+                unitPaint.color = style.text(unitLook.color).argb
+                unitPaint.setShadowLayer(unitGlow.radius.coerceAtLeast(0.01f), 0f, 0f, unitGlow.color)
+                canvas.drawText(unitLabel, left + valueWidth + unitGap, baseline, unitPaint)
+            }
         }
     }
 

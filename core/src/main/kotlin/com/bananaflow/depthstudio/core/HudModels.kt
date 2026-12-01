@@ -133,8 +133,8 @@ object PoolHUDItems {
 
 data class HUDCountryOption(val id: String, val title: String, val assetName: String) {
     companion object {
+        /** 1.7.1: 「中華民國」 was removed (as on iOS); a saved "roc" falls back to 中華台北 in mergingDefaults. */
         val all = listOf(
-            HUDCountryOption("roc", "中華民國 Republic of China", "flag_roc"),
             HUDCountryOption("hongkong", "香港 Hong Kong", "flag_hongkong"),
             HUDCountryOption("china", "中國 China", "flag_china"),
             HUDCountryOption("southkorea", "韓國 South Korea", "flag_southkorea"),

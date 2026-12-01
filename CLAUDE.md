@@ -23,6 +23,7 @@
 - Application ID：`com.bananaflow.depthstudio`；minSdk 26（Android 8.0）、targetSdk 35；只支援直式。
 - 啟動流程：`MainActivity` → `DepthStudioApp`（啟動動畫 → `ModeSelectionScreen` → `DepthModeScreen`／`PoolModeScreen`）。返回鍵在模式畫面會詢問是否回到模式選擇。
 - 說明文字：`HelpText(...)`（預設隱藏，「?」按鈕顯示），對應 iOS 的 `.helpText()`。
+- 國家選項（1.7.1，同 iOS）：已移除「中華民國」與 `flag_roc` 圖檔；舊設定的 `roc` 由 `mergingDefaults` 改為中華台北。
 - 與 iOS 的差異：字體顏色用色盤（Android 沒有系統調色盤）；泳池 AI 分析用區塊比對光流（`FrameMotion`），iOS 用 Apple Vision；輸出存到相簿的 Movies/DepthStudio。
 
 ## 本機檢查（不需 Android SDK）

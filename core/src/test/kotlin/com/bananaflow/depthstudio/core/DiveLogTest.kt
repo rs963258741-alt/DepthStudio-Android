@@ -123,6 +123,12 @@ class DiveLogTest {
         assertEquals(PoolHUDItems.all.map { it.id }.toSet(), pool.visibility.keys)
     }
 
+    @Test fun removedRocOptionFallsBackToChineseTaipei() {
+        assertTrue(HUDCountryOption.all.none { it.id == "roc" })
+        assertEquals("chinesetaipei", HUDSettings.decode("""{"country":"roc"}""")!!.mergingDefaults().country)
+        assertEquals("chinesetaipei", PoolHUDSettings.decode("""{"country":"roc"}""")!!.mergingDefaults().country)
+    }
+
     @Test fun presetsSaveAndRestore() {
         val store = MemoryStore()
         var settings = HUDSettings().withPosition("depthValue", HUDPoint(30.0, 40.0)).withLayout(opacity = 0.5)

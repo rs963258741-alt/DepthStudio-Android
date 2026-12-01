@@ -21,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 35
         // The only place the user-visible version is maintained.
-        versionName = "1.8.1"
+        versionName = "1.8.2"
         versionCode = appBuildNumber
     }
 
@@ -44,8 +44,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Not shrunk: R8 could remove code the video libraries reach by reflection, and the
+            // APK is installed directly (size matters little).
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "upload" else "preview")
         }

@@ -16,9 +16,11 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        CrashLog.install(applicationContext)
+        val crashReport = CrashLog.takeReport(applicationContext)
         setContent {
             DepthStudioTheme {
-                DepthStudioApp()
+                DepthStudioApp(crashReport)
             }
         }
     }

@@ -246,7 +246,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
         val maxDepth = maximumDepth
         val interp = interpolator
         val spec = outputSpec().removePrefix("輸出規格：")
-        playback.pause()
+        playback.releaseDecoderForExport()
         exporting = true
         progress = 0.0
         exportClock = ExportProgressClock()
@@ -264,11 +264,13 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                 exportedUri = outcome.uri
                 exportInfo = "MP4 已完成：${outcome.fileName}（${spec}，${outcome.summary}），已通過影片軌、尺寸、音訊檢查。"
                 status = "影片已另存為新的相簿影片（${outcome.fileName}，Movies/DepthStudio），原始影片沒有被修改。"
-            } catch (e: Exception) {
-                error = "影片輸出失敗：${e.message}"
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                error = "影片輸出失敗：${e.message ?: e.javaClass.simpleName}"
                 status = "輸出未完成，沒有產生可用影片。"
             } finally {
                 exporting = false
+                playback.restoreAfterExport()
             }
         }
     }

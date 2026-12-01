@@ -15,6 +15,7 @@ import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
@@ -31,6 +32,7 @@ import androidx.media3.transformer.Transformer
 import com.bananaflow.depthstudio.core.ExportNaming
 import com.bananaflow.depthstudio.core.KeyValueStore
 import com.bananaflow.depthstudio.core.PixelSize
+import com.bananaflow.depthstudio.hud.HudBitmapCache
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -75,6 +77,7 @@ class HudVideoExporter(private val context: Context) {
         val fileName = ExportNaming.nextFileName(info.displayName, store) { name -> existsInMovies(name) || File(exportDir, name).exists() }
         val output = File(exportDir, fileName)
         output.delete()
+        HudBitmapCache.clear()
         try {
             runTransformer(info, size, drawer, output, progress)
             progress(1.0)
@@ -215,29 +218,33 @@ class HudVideoExporter(private val context: Context) {
 
 /**
  * The HUD as a Media3 overlay: a transparent bitmap of the output size, redrawn when the HUD
- * time (quantized to [step]) changes. Two bitmaps alternate so a changed HUD is always a new
- * bitmap object for the overlay to upload.
+ * time (quantized to [step]) changes. Media3 re-uploads it when its generation id changes.
+ * A failure while drawing (also running out of memory) ends the export with a message
+ * instead of closing the app.
  */
 @OptIn(UnstableApi::class)
 private class HudOverlay(private val size: PixelSize, private val drawer: HudFrameDrawer, private val step: Double) : BitmapOverlay() {
-    private val buffers = arrayOfNulls<Bitmap>(2)
+    private var bitmap: Bitmap? = null
     private var pixels: IntBuffer? = null
-    private var current = -1
     private var lastKey = Long.MIN_VALUE
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val seconds = presentationTimeUs / 1_000_000.0
         val key = floor(seconds / step).toLong()
-        val shown = buffers.getOrNull(current)
-        if (key == lastKey && shown != null) return shown
-        val next = if (current == 0) 1 else 0
-        val bitmap = buffers[next] ?: Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).also { buffers[next] = it }
-        bitmap.eraseColor(Color.TRANSPARENT)
-        drawer.draw(Canvas(bitmap), key * step)
-        unpremultiply(bitmap)
-        current = next
-        lastKey = key
-        return bitmap
+        bitmap?.let { if (key == lastKey) return it }
+        try {
+            val target = bitmap ?: Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).also { bitmap = it }
+            target.eraseColor(Color.TRANSPARENT)
+            drawer.draw(Canvas(target), key * step)
+            unpremultiply(target)
+            lastKey = key
+            return target
+        } catch (e: Throwable) {
+            HudBitmapCache.clear()
+            throw VideoFrameProcessingException(
+                if (e is OutOfMemoryError) "記憶體不足，無法繪製 ${size.width}×${size.height} 的 HUD" else "HUD 繪製失敗：${e.message}", e,
+            )
+        }
     }
 
     /**

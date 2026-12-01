@@ -124,6 +124,28 @@ class PlaybackController(private val context: Context) {
         player?.pause()
     }
 
+    private var releasedForExport: Double? = null
+
+    /**
+     * Frees the preview's video decoder while an export runs (phones have few hardware
+     * decoders; a 4K preview decoder next to the export's decoder and encoder can fail).
+     */
+    fun releaseDecoderForExport() {
+        val exo = player ?: return
+        exo.pause()
+        releasedForExport = preciseTime
+        exo.stop()
+    }
+
+    /** Prepares the preview again after an export, at the same position. */
+    fun restoreAfterExport() {
+        val exo = player ?: return
+        val position = releasedForExport ?: return
+        releasedForExport = null
+        exo.prepare()
+        seek(position)
+    }
+
     fun step(delta: Double) {
         pause()
         seek(currentTime + delta)

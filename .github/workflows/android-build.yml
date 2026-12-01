@@ -50,28 +50,36 @@ jobs:
         run: |
           if [[ -n "${KEYSTORE_BASE64:-}" ]]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-            echo "Signing with the upload key from secrets."
+            echo "UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "The Play bundle (AAB) is signed with the upload key from secrets."
           else
-            echo "No ANDROID_KEYSTORE_BASE64 secret: signing with the committed preview key."
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the AAB is signed with the preview key and cannot be uploaded to Google Play."
           fi
 
       - name: Unit tests, lint and release build
+        run: |
+          # Build numbers keep rising with every run so each APK installs over the last one
+          # (Google Play also needs a higher versionCode for every upload).
+          export APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))
+          echo "APP_BUILD_NUMBER=$APP_BUILD_NUMBER" >> "$GITHUB_ENV"
+          chmod +x gradlew
+          # The APK for direct installs keeps the preview key, so installed copies update in place.
+          ./gradlew --no-daemon --stacktrace :core:test testDebugUnitTest lintRelease assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/DepthStudio.apk
+          APP_VERSION=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+
+      - name: Play bundle (AAB)
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          # Build numbers keep rising with every run so each APK installs over the last one.
-          export APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))
-          echo "APP_BUILD_NUMBER=$APP_BUILD_NUMBER" >> "$GITHUB_ENV"
-          chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace :core:test testDebugUnitTest lintRelease assembleRelease bundleRelease
-          mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/DepthStudio.apk
+          # Signed with the upload key (when configured) for Google Play; Play re-signs it.
+          if [[ -n "${UPLOAD_KEYSTORE:-}" ]]; then export ANDROID_KEYSTORE_PATH="$UPLOAD_KEYSTORE"; fi
+          ./gradlew --no-daemon --stacktrace bundleRelease
           cp app/build/outputs/bundle/release/app-release.aab dist/DepthStudio.aab
-          APP_VERSION=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
 
       - name: Keep APK, AAB and reports
         if: always()

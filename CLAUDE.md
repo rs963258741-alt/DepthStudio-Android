@@ -20,7 +20,7 @@
 - 兩個 module：
   - `:core`（純 Kotlin，不需 Android SDK）：FIT（Garmin FIT Java SDK）／UDDF 解析、`DiveSessionSplitter`、`DiveSyncState`（Smart Sync）、`PoolTimeline`／`PoolFormat`、`FrameMotion`（泳池 AI 速率的影格比對）、`ExportNaming`、`ExportSizing`、HUD 設定與預設排版。單元測試在 `core/src/test`（含 iOS 的 Garmin 去識別化 fixture）。
   - `:app`（Compose）：`hud/`（HUD 繪製，預覽與輸出**共用同一套程式**）、`export/`（Media3 Transformer 輸出、`VideoInfo`、`PoolMotionAnalyzer`）、`ui/`（`DepthModeScreen`、`PoolModeScreen`、`DiveSyncPanel`、`HudStage`、共用元件）。
-- Application ID：`com.bananaflow.depthstudio`；minSdk 26（Android 8.0）、targetSdk 35；只支援直式。
+- Application ID：`com.bananaflow.depthstudio`；minSdk 26（Android 8.0）、targetSdk 36；只支援直式。
 - 啟動流程：`MainActivity` → `DepthStudioApp`（啟動動畫 → `ModeSelectionScreen` → `DepthModeScreen`／`PoolModeScreen`）。返回鍵在模式畫面會詢問是否回到模式選擇。
 - 說明文字：`HelpText(...)`（預設隱藏，「?」按鈕顯示），對應 iOS 的 `.helpText()`。
 - 國家選項（1.7.1，同 iOS）：已移除「中華民國」與 `flag_roc` 圖檔；舊設定的 `roc` 由 `mergingDefaults` 改為中華台北。
@@ -41,16 +41,21 @@
 
 ## 簽名
 
-- 目前：沒有設定 Secrets 時，用 repo 內的 `app/preview.keystore`（預覽用金鑰，密碼公開在 build.gradle.kts）。每次 CI 產生的 APK 都能直接覆蓋安裝。
-- 上架 Google Play 前：建立正式 upload key，放進 GitHub Secrets：
-  `ANDROID_KEYSTORE_BASE64`（`base64 -w0 upload.jks`）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
-  設定後 CI 自動改用正式金鑰。換金鑰後使用者手機上的預覽版需先解除安裝一次。
-- 絕對不要把正式金鑰（`*.jks`）commit 進 repo。
+- `DepthStudio.apk`（直接安裝用）：一律用 repo 內的 `app/preview.keystore`（密碼公開在 build.gradle.kts），使用者手機上的 App 才能一直覆蓋更新。
+- `DepthStudio.aab`（上傳 Google Play 用）：CI 在有 Secrets 時用上傳金鑰簽名：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`（upload）、`ANDROID_KEY_PASSWORD`。沒有 Secrets 時 AAB 用預覽金鑰（不能上傳 Play，CI 會出現 warning）。
+- 上傳金鑰（`depthstudio-upload.jks`）由使用者保管；Play 應用程式簽署由 Google 管理正式簽署金鑰。
+- 絕對不要把上傳金鑰（`*.jks`）或密碼 commit 進 repo。Claude 無法透過 API 寫入 GitHub Secrets（proxy 封鎖），需請使用者在 GitHub 網頁設定。
+
+## Google Play 上架
+
+- 目標 API 36（Android 16；AGP 8.10.1、compileSdk 36）。App 沒有網路權限、不收集資料。
+- 隱私權政策：`PRIVACY.md`（網址 `https://github.com/rs963258741-alt/DepthStudio-Android/blob/HEAD/PRIVACY.md`）。
+- 商店文字、圖示、主題圖片、Play Console 填寫步驟：`store/play/`（`LISTING.md`、`PLAY-CONSOLE-GUIDE.md`）。
 
 ## CI：`.github/workflows/android-build.yml`
 
 - 觸發：push 到 `main` 或 `claude/**`（只改 `.md`/`.txt` 不觸發），或手動 `workflow_dispatch`（可填 `notes`）。
-- 執行 `:core:test testDebugUnitTest lintRelease assembleRelease bundleRelease`，報告存在 artifact。
+- 執行 `:core:test testDebugUnitTest lintRelease assembleRelease`（APK，預覽金鑰），再 `bundleRelease`（AAB，上傳金鑰），報告存在 artifact。
 - Release tag：`v<versionName>-build.<N>`，標為 latest。最新 APK 固定網址：
   `https://github.com/rs963258741-alt/DepthStudio-Android/releases/latest/download/DepthStudio.apk`
 - **Commit message 第一段（到第一個空行為止）會成為 Release 顯示的更新說明**，用繁體中文寫給使用者看；技術細節寫在後面段落。

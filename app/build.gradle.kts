@@ -14,14 +14,14 @@ val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { file(it).
 
 android {
     namespace = "com.bananaflow.depthstudio"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.bananaflow.depthstudio"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // The only place the user-visible version is maintained.
-        versionName = "1.8.3"
+        versionName = "1.9.0"
         versionCode = appBuildNumber
     }
 

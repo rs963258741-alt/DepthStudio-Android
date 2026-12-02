@@ -24,7 +24,7 @@ GitHub → `DepthStudio-Android` → Settings → Secrets and variables → Acti
 ## 4. 「設定您的應用程式」各項回答
 | 項目 | 回答 |
 |---|---|
-| 隱私權政策 | `https://github.com/rs963258741-alt/DepthStudio-Android/blob/HEAD/PRIVACY.md` |
+| 隱私權政策 | `https://bananaflow-freediving.vercel.app/depthstudio/privacy/` |
 | 應用程式存取權 | 所有功能皆不需特殊存取權（無登入） |
 | 廣告 | 否，應用程式不含廣告 |
 | 內容分級 | 問卷：類別選「公用程式、生產力、通訊或其他」；暴力、性、毒品、賭博、使用者互動、分享位置、數位購買全部「否」→ 預期為 3+／全年齡 |

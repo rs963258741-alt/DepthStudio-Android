@@ -21,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // The only place the user-visible version is maintained.
-        versionName = "1.9.1"
+        versionName = "1.9.2"
         versionCode = appBuildNumber
     }
 

@@ -49,7 +49,7 @@
 ## Google Play 上架
 
 - 目標 API 36（Android 16；AGP 8.10.1、compileSdk 36）。App 沒有網路權限、不收集資料。
-- 隱私權政策：`PRIVACY.md`（網址 `https://github.com/rs963258741-alt/DepthStudio-Android/blob/HEAD/PRIVACY.md`）。
+- 隱私權政策：公開網址 `https://bananaflow-freediving.vercel.app/depthstudio/privacy/`（放在 `bananaflow-freediving` repo 的 `depthstudio/privacy/index.html`，Vercel 從 main 部署；本 repo 是私人的，GitHub 網址 Google 打不開）。內容來源 `PRIVACY.md`，修改時兩邊一起改。App 內模式選擇畫面底部有連結（`PRIVACY_POLICY_URL`）。
 - 商店文字、圖示、主題圖片、Play Console 填寫步驟：`store/play/`（`LISTING.md`、`PLAY-CONSOLE-GUIDE.md`）。
 
 ## CI：`.github/workflows/android-build.yml`

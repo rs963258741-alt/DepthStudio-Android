@@ -69,7 +69,34 @@ fun ModeSelectionScreen(onSelect: (DiveMode) -> Unit) {
         DiveMode.entries.forEach { mode ->
             ModeCard(mode = mode, onClick = { onSelect(mode) })
         }
+
+        PrivacyPolicyLink()
     }
+}
+
+/** Public privacy policy page (required by Google Play in the app and in the store listing). */
+const val PRIVACY_POLICY_URL = "https://bananaflow-freediving.vercel.app/depthstudio/privacy/"
+
+@Composable
+fun PrivacyPolicyLink() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Text(
+        "隱私權政策 Privacy Policy",
+        color = DepthStudioColors.Muted,
+        fontSize = 12.sp,
+        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_POLICY_URL)),
+                    )
+                }
+            }
+            .padding(vertical = 12.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
 }
 
 @Composable

@@ -5,7 +5,7 @@
 - 類別：影片播放器與編輯器（Video Players & Editors）
 - 標記：運動、影片編輯
 - 聯絡電子郵件：（請填你的公開聯絡信箱）
-- 隱私權政策網址：`https://github.com/rs963258741-alt/DepthStudio-Android/blob/HEAD/PRIVACY.md`
+- 隱私權政策網址：`https://bananaflow-freediving.vercel.app/depthstudio/privacy/`
 
 ## 中文（台灣）
 

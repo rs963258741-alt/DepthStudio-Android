@@ -265,6 +265,8 @@ data class HUDSettings(
     override val identityScale: Double = 0.80,
     val divingType: String = "CWTB",
     override val styles: Map<String, HUDItemStyle> = emptyMap(),
+    /** 1.8: the depth gauge drawn mirrored left-right (scale on the left, badges on the right). */
+    val gaugeMirrored: Boolean = false,
 ) : HUDLayoutSettings<HUDSettings> {
     override val items: List<HUDItemDefinition> get() = DepthHUDItems.all
 

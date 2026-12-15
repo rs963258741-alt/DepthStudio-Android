@@ -99,7 +99,8 @@ class DiveLogTest {
         assertNull(record.samples[2].temperatureCelsius)
         val reading = DiveDataInterpolator(record.samples).reading(5.0)!!
         assertEquals(6.25, reading.depthMeters, 1e-9)
-        assertEquals(1.25, reading.verticalSpeedMetersPerSecond!!, 1e-9)
+        // 1.8: the sample speeds (1.25 and the turn's ~0.01) interpolated, not the segment's average.
+        assertEquals((1.25 + (1.25 - 1.23) / 2) / 2, reading.verticalSpeedMetersPerSecond!!, 1e-9)
         assertNull(DiveDataInterpolator(record.samples).reading(25.0))
     }
 

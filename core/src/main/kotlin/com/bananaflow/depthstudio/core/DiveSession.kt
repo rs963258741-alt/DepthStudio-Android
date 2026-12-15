@@ -61,7 +61,7 @@ object DiveSessionSplitter {
             val part = range.map { samples[it] }
             val origin = part[0].elapsedSeconds
             val rebased = part.mapIndexed { index, s ->
-                DiveSample(index, s.elapsedSeconds - origin, s.depthMeters, s.temperatureCelsius)
+                DiveSample(index, s.elapsedSeconds - origin, s.depthMeters, s.temperatureCelsius, s.verticalSpeedMetersPerSecond)
             }
             val diveRecord = DiveRecord(
                 manufacturer = record.manufacturer,

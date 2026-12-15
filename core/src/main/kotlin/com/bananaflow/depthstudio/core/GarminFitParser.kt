@@ -104,16 +104,18 @@ class GarminFitParser {
             for (field in record.developerFields) {
                 val name = runCatching { field.name }.getOrNull() ?: continue
                 if (!waterTemp.containsMatchIn(name)) continue
-                // The Java SDK applies the field's scale and offset.
+                // The Java SDK applies the field's scale and offset; its units are applied here once.
                 val value = runCatching { field.getDoubleValue(0) }.getOrNull() ?: continue
-                if (value.isFinite() && value in -10.0..60.0) return value
+                val units = runCatching { field.units }.getOrNull()
+                WaterTemperature.celsius(value, units)?.let { return it }
             }
             return null
         }
 
         private fun nativeTemperature(record: RecordMesg): Double? {
+            // FIT Record.temperature: whole degrees Celsius.
             val value = record.temperature?.toDouble() ?: return null
-            return if (value.isFinite() && value in -10.0..60.0) value else null
+            return WaterTemperature.celsius(value, "C")
         }
 
         private fun validDepth(value: Double?, allowZero: Boolean): Double? {

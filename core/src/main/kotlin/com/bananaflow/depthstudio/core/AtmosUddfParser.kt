@@ -95,8 +95,8 @@ class AtmosUddfParser {
             val t = values["divetime"]?.toDoubleOrNull() ?: return
             val d = values["depth"]?.toDoubleOrNull() ?: return
             if (!t.isFinite() || !d.isFinite() || d < 0) return
-            val kelvin = values["temperature"]?.toDoubleOrNull()
-            val celsius = kelvin?.takeIf { it.isFinite() && it in 200.0..350.0 }?.let { it - 273.15 }
+            // UDDF stores temperatures in kelvin (converted once).
+            val celsius = values["temperature"]?.toDoubleOrNull()?.let { WaterTemperature.celsius(it, "K") }
             samples.add(DiveSample(samples.size, t, d, celsius))
         }
     }

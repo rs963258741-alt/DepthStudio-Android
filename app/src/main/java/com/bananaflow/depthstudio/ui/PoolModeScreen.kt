@@ -135,6 +135,7 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
     var confirmSwitch by remember { mutableStateOf(false) }
     var aspect by remember { mutableStateOf(OutputAspect.ORIGINAL) }
     var floating by remember { mutableStateOf(false) }
+    var floatingPlacement by remember { mutableStateOf(FloatingPreviewPlacement()) }
     var confirmingSlot by remember { mutableStateOf<Int?>(null) }
     var savedSlots by remember { mutableStateOf(hud.savedPresetSlots(store)) }
     var confirmingAI by remember { mutableStateOf(false) }
@@ -151,11 +152,8 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
     var timeEntryText by remember { mutableStateOf("") }
 
     var importingVideo by remember { mutableStateOf(false) }
-    var exporting by remember { mutableStateOf(false) }
-    var progress by remember { mutableDoubleStateOf(0.0) }
-    var exportClock by remember { mutableStateOf(ExportProgressClock()) }
-    var exportInfo by remember { mutableStateOf(ExportHelp.DEFAULT_INFO) }
-    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    val exports = remember { ExportJobController(context.applicationContext, store, scope) }
+    val exporting = exports.isBusy
     var status by remember { mutableStateOf("已載入示範數據（50 m 泳池、150 m）。匯入平潛影片後，依序標記出發、轉身與出水時間。") }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -213,7 +211,6 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
             motion = null
             analysisMessage = null
             playback.load(info)
-            exportedUri = null
             // Times from the demo or a previous video do not apply to this one.
             session = session.clearingAllTimes()
             status = "影片匯入成功（${info.displayName ?: "影片"}）。播放到選手出發的瞬間按「0 m 出發」的標記，再依序標記轉身與出水。"
@@ -238,32 +235,12 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
         val size = ExportSizing.renderSize(stageRatio, info.width, info.height)
         val hudNow = hud
         val spec = outputSpec().removePrefix("輸出規格：")
-        playback.releaseDecoderForExport()
-        exporting = true
-        progress = 0.0
-        exportClock = ExportProgressClock()
-        exportedUri = null
         error = null
-        exportInfo = "正在分析來源影片並準備 MP4…"
-        status = "開始輸出，請保持 App 在前景並避免中途關閉。"
-        scope.launch {
-            try {
-                val outcome = HudVideoExporter(context).export(info, size, HudFrameDrawer { canvas, time ->
-                    val items = PoolHudScene.items(hudNow, line, line.reading(time), size.width.toFloat(), size.height.toFloat(), flags)
-                    HudPainter.draw(canvas, size.width.toFloat(), size.height.toFloat(), items, hudNow)
-                }, store) { progress = it }
-                exportedUri = outcome.uri
-                exportInfo = "MP4 已完成：${outcome.fileName}（${spec}，${outcome.summary}），已通過影片軌、尺寸、音訊檢查。"
-                status = "影片已另存為新的相簿影片（${outcome.fileName}，Movies/DepthStudio），原始影片沒有被修改。"
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                error = "影片輸出失敗：${e.message ?: e.javaClass.simpleName}"
-                status = "輸出未完成，沒有產生可用影片。"
-            } finally {
-                exporting = false
-                playback.restoreAfterExport()
-            }
-        }
+        status = "開始輸出；輸出期間請留在 App 內，可隨時按「取消輸出」。"
+        exports.start(info, size, spec, HudFrameDrawer { canvas, time ->
+            val items = PoolHudScene.items(hudNow, line, line.reading(time), size.width.toFloat(), size.height.toFloat(), flags)
+            HudPainter.draw(canvas, size.width.toFloat(), size.height.toFloat(), items, hudNow)
+        }, before = { playback.releaseDecoderForExport() }, after = { playback.restoreAfterExport() })
     }
 
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -620,14 +597,7 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
                     ) storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) else startExport()
                 }
                 HelpText("輸出影片不會覆蓋原始影片。")
-                if (exporting) LinearProgressIndicator(progress = { progress.toFloat() }, color = DepthStudioColors.Cyan, modifier = Modifier.fillMaxWidth())
-                HelpText(if (exporting) exportClock.label(progress) else exportInfo, isHelp = !exporting && exportInfo == ExportHelp.DEFAULT_INFO)
-                exportedUri?.let { uri ->
-                    Row(Modifier.clickable { shareVideo(context, uri) }, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Share, null, tint = DepthStudioColors.Cyan, modifier = Modifier.padding(end = 6.dp))
-                        Text("分享／另存輸出影片", color = DepthStudioColors.Cyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+                ExportJobStatus(exports)
             }
             StatusBlock(error, status)
         }
@@ -638,8 +608,10 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
             }
         }
         if (floating) {
-            Box(Modifier.systemBarsPadding().align(Alignment.TopEnd)) {
-                FloatingPreviewPanel(stageRatio, { floating = false }) { stage(Modifier.fillMaxSize(), "floating", editable = false) }
+            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                FloatingPreviewPanel(stageRatio, playback, floatingPlacement, { floatingPlacement = it }, { floating = false }) {
+                    stage(Modifier.fillMaxSize(), "floating", editable = false)
+                }
             }
         }
     }

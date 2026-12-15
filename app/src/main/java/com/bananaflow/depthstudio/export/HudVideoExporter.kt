@@ -52,7 +52,10 @@ fun interface HudFrameDrawer {
 
 class ExportFailure(message: String) : Exception(message)
 
-data class ExportOutcome(val uri: Uri, val fileName: String, val size: PixelSize, val summary: String)
+/** A checked MP4 in the app's cache, not yet in the album. */
+data class RenderedVideo(val file: File, val fileName: String, val sourceName: String?, val size: PixelSize, val summary: String)
+
+enum class ExportStage { ENCODING, VALIDATING }
 
 /**
  * Exports the source video in the chosen shape at the source's quality, with the HUD drawn on
@@ -66,28 +69,43 @@ class HudVideoExporter(private val context: Context) {
     /** How often the HUD is redrawn (video seconds); values change at most every 0.1 s. */
     private val hudStep = 1.0 / 20
 
-    suspend fun export(
+    /**
+     * Renders and checks the MP4 in the app's cache (1.8.2: stage by stage, cancellable at any
+     * point by cancelling the coroutine — the unfinished file is removed). Save it with [save].
+     */
+    suspend fun render(
         info: VideoInfo,
         size: PixelSize,
         drawer: HudFrameDrawer,
         store: KeyValueStore,
+        onStage: (ExportStage) -> Unit,
         progress: (Double) -> Unit,
-    ): ExportOutcome {
+    ): RenderedVideo {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val fileName = ExportNaming.nextFileName(info.displayName, store) { name -> existsInMovies(name) || File(exportDir, name).exists() }
         val output = File(exportDir, fileName)
         output.delete()
         HudBitmapCache.clear()
+        var done = false
         try {
+            onStage(ExportStage.ENCODING)
             runTransformer(info, size, drawer, output, progress)
             progress(1.0)
-            val summary = validate(output, size, info.hasAudio)
-            val uri = withContext(Dispatchers.IO) { saveToMovies(output, fileName) }
-            ExportNaming.recordExport(fileName, info.displayName, store)
-            return ExportOutcome(uri, fileName, size, summary)
+            onStage(ExportStage.VALIDATING)
+            val summary = withContext(Dispatchers.IO) { validate(output, size, info.hasAudio) }
+            done = true
+            return RenderedVideo(output, fileName, info.displayName, size, summary)
         } finally {
-            output.delete()
+            if (!done) output.delete()
         }
+    }
+
+    /** Saves a checked MP4 as a new video in Movies/DepthStudio; the cache file is kept when this fails (重試儲存). */
+    suspend fun save(video: RenderedVideo, store: KeyValueStore): Uri {
+        val uri = withContext(Dispatchers.IO) { saveToMovies(video.file, video.fileName) }
+        ExportNaming.recordExport(video.fileName, video.sourceName, store)
+        video.file.delete()
+        return uri
     }
 
     private suspend fun runTransformer(

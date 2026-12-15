@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -26,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -88,27 +86,6 @@ fun EmptyStageBackground() {
             Text("匯入潛水影片以開始預覽", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             HelpText("HUD 位置可先在畫面上調整", size = 12.sp)
         }
-    }
-}
-
-/** Semi-transparent floating preview (預覽影像) at the top right. */
-@Composable
-fun FloatingPreviewPanel(aspect: Double, onClose: () -> Unit, content: @Composable () -> Unit) {
-    val (w, h) = if (aspect >= 1) 250.0 to 250.0 / aspect else minOf(170.0, 300 * aspect).let { it to it / aspect }
-    Box(Modifier.padding(top = 8.dp, end = 12.dp)) {
-        Box(
-            Modifier
-                .size(w.dp, h.dp)
-                .shadow(10.dp, RoundedCornerShape(12.dp))
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, DepthStudioColors.Cyan.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                .alpha(0.88f),
-        ) { content() }
-        Icon(
-            Icons.Filled.Cancel, "關閉預覽影像", tint = Color.White,
-            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onClose),
-        )
     }
 }
 

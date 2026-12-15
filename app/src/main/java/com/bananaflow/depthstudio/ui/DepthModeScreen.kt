@@ -130,6 +130,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
     var watchTurn by remember { mutableStateOf(WatchTurnInputs()) }
     var aspect by remember { mutableStateOf(OutputAspect.ORIGINAL) }
     var floating by remember { mutableStateOf(false) }
+    var floatingPlacement by remember { mutableStateOf(FloatingPreviewPlacement()) }
     var confirmingSlot by remember { mutableStateOf<Int?>(null) }
     var savedSlots by remember { mutableStateOf(hud.savedPresetSlots(store)) }
 
@@ -137,11 +138,8 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var importingLog by remember { mutableStateOf(false) }
     var importingVideo by remember { mutableStateOf(false) }
-    var exporting by remember { mutableStateOf(false) }
-    var progress by remember { mutableDoubleStateOf(0.0) }
-    var exportClock by remember { mutableStateOf(ExportProgressClock()) }
-    var exportInfo by remember { mutableStateOf(ExportHelp.DEFAULT_INFO) }
-    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    val exports = remember { ExportJobController(context.applicationContext, store, scope) }
+    val exporting = exports.isBusy
 
     var containerTop by remember { mutableFloatStateOf(0f) }
     var previewBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
@@ -244,7 +242,6 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
             }
             val info: VideoInfo = result
             playback.load(info)
-            exportedUri = null
             sync = sync.reset()
             status = "影片匯入成功（${info.displayName ?: "影片"}）。請確認與手錶紀錄相同一趟潛水，再到 02 設定時間同步。"
         }
@@ -271,33 +268,13 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
         val maxDepth = maximumDepth
         val interp = interpolator
         val spec = outputSpec().removePrefix("輸出規格：")
-        playback.releaseDecoderForExport()
-        exporting = true
-        progress = 0.0
-        exportClock = ExportProgressClock()
-        exportedUri = null
         error = null
-        exportInfo = "正在分析來源影片並準備 MP4…"
-        status = "開始輸出，請保持 App 在前景並避免中途關閉。"
-        scope.launch {
-            try {
-                val outcome = HudVideoExporter(context).export(info, size, HudFrameDrawer { canvas, time ->
-                    val reading = DepthHudScene.reading(interp, syncNow, time)
-                    val items = DepthHudScene.items(hudNow, rec.samples, maxDepth, reading, size.width.toFloat(), size.height.toFloat(), flags, planNow, hiddenNow)
-                    HudPainter.draw(canvas, size.width.toFloat(), size.height.toFloat(), items, hudNow)
-                }, store) { progress = it }
-                exportedUri = outcome.uri
-                exportInfo = "MP4 已完成：${outcome.fileName}（${spec}，${outcome.summary}），已通過影片軌、尺寸、音訊檢查。"
-                status = "影片已另存為新的相簿影片（${outcome.fileName}，Movies/DepthStudio），原始影片沒有被修改。"
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                error = "影片輸出失敗：${e.message ?: e.javaClass.simpleName}"
-                status = "輸出未完成，沒有產生可用影片。"
-            } finally {
-                exporting = false
-                playback.restoreAfterExport()
-            }
-        }
+        status = "開始輸出；輸出期間請留在 App 內，可隨時按「取消輸出」。"
+        exports.start(info, size, spec, HudFrameDrawer { canvas, time ->
+            val reading = DepthHudScene.reading(interp, syncNow, time)
+            val items = DepthHudScene.items(hudNow, rec.samples, maxDepth, reading, size.width.toFloat(), size.height.toFloat(), flags, planNow, hiddenNow)
+            HudPainter.draw(canvas, size.width.toFloat(), size.height.toFloat(), items, hudNow)
+        }, before = { playback.releaseDecoderForExport() }, after = { playback.restoreAfterExport() })
     }
 
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -476,16 +453,8 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                 Text(outputSpec(), color = DepthStudioColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 ExportButton(exporting, canExport) { exportVideo() }
                 HelpText("輸出影片不會覆蓋原始影片。")
-                if (exporting) LinearProgressIndicator(progress = { progress.toFloat() }, color = DepthStudioColors.Cyan, modifier = Modifier.fillMaxWidth())
-                HelpText(if (exporting) exportClock.label(progress) else exportInfo, isHelp = !exporting && exportInfo == ExportHelp.DEFAULT_INFO)
-                exportedUri?.let { uri ->
-                    Row(Modifier.clickable { shareVideo(context, uri) }, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Share, null, tint = DepthStudioColors.Cyan, modifier = Modifier.padding(end = 6.dp))
-                        Text("分享／另存輸出影片", color = DepthStudioColors.Cyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+                ExportJobStatus(exports)
             }
-
             StatusBlock(error, status)
         }
 
@@ -495,8 +464,10 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
             }
         }
         if (floating) {
-            Box(Modifier.systemBarsPadding().align(Alignment.TopEnd)) {
-                FloatingPreviewPanel(stageRatio, { floating = false }) { stage(Modifier.fillMaxSize(), "floating", editable = false) }
+            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                FloatingPreviewPanel(stageRatio, playback, floatingPlacement, { floatingPlacement = it }, { floating = false }) {
+                    stage(Modifier.fillMaxSize(), "floating", editable = false)
+                }
             }
         }
     }

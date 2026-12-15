@@ -5,10 +5,12 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
 import com.bananaflow.depthstudio.core.DiveReading
 import com.bananaflow.depthstudio.core.DiveSample
+import com.bananaflow.depthstudio.core.EarlyTurnRules
 import com.bananaflow.depthstudio.core.HUDColor
 import com.bananaflow.depthstudio.core.HUDItemStyle
 import com.bananaflow.depthstudio.core.HUDMetrics
@@ -18,6 +20,7 @@ import com.bananaflow.depthstudio.core.PoolTimeline
 import com.bananaflow.depthstudio.core.fixed
 import com.bananaflow.depthstudio.core.roundedAway
 import com.bananaflow.depthstudio.core.twoDigits
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -234,17 +237,41 @@ object HudItems {
 
     // MARK: Vertical depth gauge
 
-    /** Geometry of the gauge in a 170 × 400 design box (mirrors iOS `DepthGaugeGeometry`). */
-    class GaugeGeometry(val unit: Double, val maximumDepth: Double) {
+    /**
+     * Geometry of the gauge in a 170 × 400 design box (mirrors iOS `DepthGaugeGeometry`).
+     * 1.8: [mirrored] swaps everything left-right; 1.8.1: [declaredDepth] (「宣告 X m」, widens the
+     * scale) and [earlyTurnDepth] (the yellow mark, set only while it shows).
+     */
+    class GaugeGeometry(
+        val unit: Double,
+        val maximumDepth: Double,
+        val mirrored: Boolean = false,
+        val earlyTurnDepth: Double? = null,
+        val declaredDepth: Double? = null,
+    ) {
         val factor = (unit * 0.56 / 400).toFloat()
         fun d(v: Float) = v * factor
         val width = d(170f)
         val height = d(400f)
-        val panel = RectF(d(52f), d(1f), d(152f), d(399f))
-        val bar = RectF(d(64f), d(34f), d(82f), d(382f))
+
+        /** x in the (possibly mirrored) gauge for an x of the normal layout. */
+        fun mx(x: Float) = if (mirrored) width - x else x
+        fun mrect(r: RectF) = if (mirrored) RectF(width - r.right, r.top, width - r.left, r.bottom) else r
+
+        val panel = mrect(RectF(d(52f), d(1f), d(152f), d(399f)))
+        val titleX = mx(d(64f))
+        val bar = mrect(RectF(d(64f), d(34f), d(82f), d(382f)))
         val scaleTop = d(44f)
         val scaleBottom = d(372f)
-        val scale: Pair<Double, Double> = scale(maximumDepth)
+        val tickStart = mx(d(87f))
+        val majorTickEnd = mx(d(99f))
+        val minorTickEnd = mx(d(94f))
+        val labelX = mx(d(104f))
+
+        val declared: Double? = declaredDepth?.takeIf { it.isFinite() && it > 0 }
+        /** The depth the scale has to hold: the larger of the real maximum and the declared depth. */
+        val scaleDepth = max(maximumDepth, declared ?: 0.0)
+        val scale: Pair<Double, Double> = scale(scaleDepth)
 
         fun y(depth: Double): Float {
             val fraction = ((if (depth.isFinite()) depth else 0.0) / scale.first).coerceIn(0.0, 1.0).toFloat()
@@ -259,24 +286,105 @@ object HudItems {
         val badgeHeight = d(30f)
         val badgeBody = d(50f)
         val badgeTip = d(12f)
-        val badgeTipX = bar.left + d(3f)
+        val badgeWidth = badgeBody + badgeTip
+        /** x of the badge's point, just over the bar's edge (left edge; mirrored, right edge). */
+        val badgeTipX = if (mirrored) bar.right - d(3f) else bar.left + d(3f)
+        val badgeLeft = if (mirrored) badgeTipX else badgeTipX - badgeWidth
 
+        /** The badge outline, its point towards the bar (right; mirrored, left), centred on [centerY]. */
         fun badgePath(centerY: Float): Path {
             val h = badgeHeight
             val r = min(d(6f), h / 2)
-            val left = badgeTipX - badgeBody - badgeTip
             val top = centerY - h / 2
+            fun x(localX: Float) = if (mirrored) badgeLeft + badgeWidth - localX else badgeLeft + localX
             return Path().apply {
-                moveTo(left + r, top)
-                lineTo(left + badgeBody, top)
-                lineTo(left + badgeBody + badgeTip, top + h / 2)
-                lineTo(left + badgeBody, top + h)
-                lineTo(left + r, top + h)
-                quadTo(left, top + h, left, top + h - r)
-                lineTo(left, top + r)
-                quadTo(left, top, left + r, top)
+                moveTo(x(r), top)
+                lineTo(x(badgeBody), top)
+                lineTo(x(badgeBody + badgeTip), top + h / 2)
+                lineTo(x(badgeBody), top + h)
+                lineTo(x(r), top + h)
+                quadTo(x(0f), top + h, x(0f), top + h - r)
+                lineTo(x(0f), top + r)
+                quadTo(x(0f), top, x(r), top)
                 close()
             }
+        }
+
+        /** Centre x of the badge's text (on its body, not its point). */
+        val badgeTextX: Float get() {
+            val local = badgeBody / 2 + d(1f)
+            return if (mirrored) badgeLeft + badgeWidth - local else badgeLeft + local
+        }
+
+        // Declared depth (1.8.1)
+
+        /** The scale label that 「宣告 X m」 replaces (the same depth). */
+        val hiddenLabelDepth: Double? get() = declared?.let { dd -> majorDepths.firstOrNull { abs(it - dd) < 1e-6 } }
+
+        fun declaredLine(depth: Double): Pair<PointF, PointF> {
+            val ly = y(depth)
+            val inner = if (mirrored) bar.right + d(2f) else bar.left - d(2f)
+            return PointF(inner, ly) to PointF(majorTickEnd, ly)
+        }
+
+        fun declaredTextCenterY(depth: Double): Float {
+            val target = y(depth)
+            val clearance = d(20f)
+            val others = majorDepths.filter { abs(it - depth) >= 1e-6 }.map { y(it) }
+            var center = target
+            val nearest = others.minByOrNull { abs(it - target) }
+            if (nearest != null && abs(nearest - target) < clearance) {
+                val direction = if (target >= nearest) 1f else -1f
+                center = nearest + direction * clearance
+                if (center > height - d(10f) || center < d(10f)) center = nearest - direction * clearance
+            }
+            return min(height - d(10f), max(d(10f), center))
+        }
+
+        /** The box of 「宣告 X m」: in the label column to the gauge's edge. */
+        fun declaredTextBox(centerY: Float): RectF {
+            val h = d(18f)
+            return if (mirrored) RectF(d(1f), centerY - h / 2, labelX, centerY + h / 2)
+            else RectF(labelX, centerY - h / 2, width - d(1f), centerY + h / 2)
+        }
+
+        fun declaredLeader(depth: Double): Pair<PointF, PointF>? {
+            val textY = declaredTextCenterY(depth)
+            val depthY = y(depth)
+            if (abs(textY - depthY) <= 0.5f) return null
+            val edge = if (mirrored) labelX + d(2f) else labelX - d(2f)
+            return PointF(majorTickEnd, depthY) to PointF(edge, textY)
+        }
+
+        // Early Turn (1.8 / 1.8.1)
+
+        val earlyTurn: Double? get() = earlyTurnDepth?.takeIf { it.isFinite() && it > 0 && it <= scale(scaleDepth).first + 1e-9 }
+
+        fun earlyTurnLine(depth: Double): Pair<PointF, PointF> {
+            val ly = y(depth)
+            val inner = if (mirrored) bar.right + d(4f) else bar.left - d(4f)
+            return PointF(inner, ly) to PointF(majorTickEnd, ly)
+        }
+
+        /** Centre y of the tag: at its depth, or moved clear of the maximum-depth badge. */
+        fun earlyTurnTagCenterY(depth: Double): Float {
+            val target = y(depth)
+            val maximumY = y(maximumDepth)
+            val clearance = badgeHeight + d(4f)
+            var center = target
+            if (abs(target - maximumY) < clearance) {
+                val above = maximumY - clearance
+                center = if (above - badgeHeight / 2 >= 0) above else maximumY + clearance
+            }
+            return min(height - badgeHeight / 2, max(badgeHeight / 2, center))
+        }
+
+        fun earlyTurnLeader(depth: Double): Pair<PointF, PointF>? {
+            val tagY = earlyTurnTagCenterY(depth)
+            val depthY = y(depth)
+            if (abs(tagY - depthY) <= 0.5f) return null
+            val edge = if (mirrored) bar.right else bar.left
+            return PointF(badgeTipX, tagY) to PointF(edge, depthY)
         }
 
         companion object {
@@ -288,15 +396,30 @@ object HudItems {
                 val limit = ceil(depth / 50) * 50
                 return limit to max(50.0, ceil(limit / 100) * 10)
             }
+
+            /** 「宣告 30 m」. */
+            fun declaredText(depth: Double) = "宣告 ${EarlyTurnRules.depthText(depth)}"
         }
     }
 
-    fun depthGauge(maximumDepth: Double, depth: Double?, unit: Double, style: HUDItemStyle): HudItem {
-        val g = GaugeGeometry(unit, maximumDepth)
+    private val TEAL = HUDColor(0.36, 0.88, 0.86)
+    private val EARLY_TURN_FILL = HUDColor(1.0, 0.82, 0.10)
+    private val EARLY_TURN_STROKE = HUDColor(0.30, 0.22, 0.0)
+    private val EARLY_TURN_TEXT = HUDColor(0.10, 0.07, 0.0)
+
+    /**
+     * The gauge. [earlyTurnDepth] is passed only while the yellow mark shows (from the turn to
+     * the end of the dive), so the preview and the export show it from the same frame.
+     */
+    fun depthGauge(
+        maximumDepth: Double, depth: Double?, unit: Double, style: HUDItemStyle,
+        mirrored: Boolean = false, declaredDepth: Double? = null, earlyTurnDepth: Double? = null,
+    ): HudItem {
+        val g = GaugeGeometry(unit, maximumDepth, mirrored, earlyTurnDepth, declaredDepth)
         val point = HUDMetrics.point(unit)
         val depthKey = depth?.let { "${g.badgeText(it)}@${g.y(it).roundToInt()}" }
         return HudItem("depthGauge", g.width, g.height, itemShadows(style, point),
-            key = "$maximumDepth|$depthKey|$style|$unit") { canvas ->
+            key = "$maximumDepth|$depthKey|$style|$unit|$mirrored|$declaredDepth|$earlyTurnDepth") { canvas ->
             canvas.save()
             canvas.translate(-g.width / 2, -g.height / 2)
             val panel = HudDraw.roundRect(g.panel, g.d(14f))
@@ -305,7 +428,8 @@ object HudItems {
 
             val titlePaint = textPaint(g.d(10f), 800, HudFontDesign.STANDARD, tracking = g.d(1.3f))
             titlePaint.color = style.text(HUDColor.WHITE.opacity(0.88)).argb
-            canvas.drawText("METERS", g.d(64f), titlePaint.baselineForDigits(g.d(18f)), titlePaint)
+            titlePaint.textAlign = if (mirrored) Paint.Align.RIGHT else Paint.Align.LEFT
+            canvas.drawText("METERS", g.titleX, titlePaint.baselineForDigits(g.d(18f)), titlePaint)
 
             val bar = HudDraw.roundRect(g.bar, g.bar.width() / 2)
             val stops = listOf(0f to HUDColor(0.95, 0.98, 1.0), 0.4f to HUDColor(0.55, 0.80, 0.94), 1f to HUDColor(0.10, 0.27, 0.42))
@@ -319,13 +443,52 @@ object HudItems {
             val tick = style.accent(HUDColor.WHITE.opacity(0.85)).argb
             val major = HudDraw.stroke(tick, g.d(1.6f), round = false)
             val minor = HudDraw.stroke(tick, g.d(1f), round = false)
-            for (d in g.majorDepths) g.y(d).let { canvas.drawLine(g.d(87f), it, g.d(99f), it, major) }
-            for (d in g.minorDepths) g.y(d).let { canvas.drawLine(g.d(87f), it, g.d(94f), it, minor) }
+            for (dd in g.majorDepths) g.y(dd).let { canvas.drawLine(g.tickStart, it, g.majorTickEnd, it, major) }
+            for (dd in g.minorDepths) g.y(dd).let { canvas.drawLine(g.tickStart, it, g.minorTickEnd, it, minor) }
 
             val labelPaint = textPaint(g.d(23f), 700, HudFontDesign.CONDENSED)
             labelPaint.color = style.text(HUDColor.WHITE).argb
-            for (d in g.majorDepths) {
-                canvas.drawText("${d.roundedAway().toInt()}", g.d(104f), labelPaint.baselineForDigits(g.y(d)), labelPaint)
+            labelPaint.textAlign = if (mirrored) Paint.Align.RIGHT else Paint.Align.LEFT
+            val hidden = g.hiddenLabelDepth
+            for (dd in g.majorDepths) {
+                if (hidden != null && abs(dd - hidden) < 1e-9) continue
+                canvas.drawText("${dd.roundedAway().toInt()}", g.labelX, labelPaint.baselineForDigits(g.y(dd)), labelPaint)
+            }
+
+            // 「宣告 X m」 (1.8.1): a teal line across the bar and the text in the label column.
+            g.declared?.let { declared ->
+                val teal = style.accent(TEAL).argb
+                val linePaint = HudDraw.stroke(teal, g.d(2.4f), round = false)
+                val (a, b) = g.declaredLine(declared)
+                canvas.drawLine(a.x, a.y, b.x, b.y, linePaint)
+                g.declaredLeader(declared)?.let { (p, q) -> canvas.drawLine(p.x, p.y, q.x, q.y, linePaint) }
+                val box = g.declaredTextBox(g.declaredTextCenterY(declared))
+                val text = GaugeGeometry.declaredText(declared)
+                val paint = textPaint(g.d(13f), 800, HudFontDesign.STANDARD)
+                val room = box.width() - g.d(1f)
+                val measured = paint.measureText(text)
+                if (measured > room && measured > 0) paint.textSize = max(g.d(8f), paint.textSize * room / measured)
+                paint.color = teal
+                paint.textAlign = if (mirrored) Paint.Align.RIGHT else Paint.Align.LEFT
+                canvas.drawText(text, if (mirrored) box.right else box.left, paint.baselineForDigits(box.centerY()), paint)
+            }
+
+            // Early Turn mark (under the badges): a yellow line and a tag pointing at it.
+            g.earlyTurn?.let { turn ->
+                val yellow = style.accent(EARLY_TURN_FILL).argb
+                val linePaint = HudDraw.stroke(yellow, g.d(2f), round = false)
+                val (a, b) = g.earlyTurnLine(turn)
+                canvas.drawLine(a.x, a.y, b.x, b.y, linePaint)
+                g.earlyTurnLeader(turn)?.let { (p, q) -> canvas.drawLine(p.x, p.y, q.x, q.y, linePaint) }
+                val tagY = g.earlyTurnTagCenterY(turn)
+                val tag = g.badgePath(tagY)
+                canvas.drawPath(tag, HudDraw.fill(yellow))
+                canvas.drawPath(tag, HudDraw.stroke(style.accent(EARLY_TURN_STROKE).argb, g.d(1.5f)))
+                val ink = style.accent(EARLY_TURN_TEXT).argb
+                val titlePaintTurn = textPaint(g.d(11f), 700, HudFontDesign.CONDENSED).apply { color = ink; textAlign = Paint.Align.CENTER }
+                val depthPaintTurn = textPaint(g.d(16f), 700, HudFontDesign.CONDENSED).apply { color = ink; textAlign = Paint.Align.CENTER }
+                canvas.drawText("Early Turn", g.badgeTextX, titlePaintTurn.baselineForDigits(tagY - g.d(6.5f)), titlePaintTurn)
+                canvas.drawText(EarlyTurnRules.depthText(turn), g.badgeTextX, depthPaintTurn.baselineForDigits(tagY + g.d(6.5f)), depthPaintTurn)
             }
 
             fun badge(text: String, centerY: Float, fill: HUDColor, stroke: HUDColor) {
@@ -335,8 +498,7 @@ object HudItems {
                 val paint = textPaint(g.d(22f), 700, HudFontDesign.CONDENSED)
                 paint.color = style.accent(HUDColor(0.02, 0.09, 0.18)).argb
                 paint.textAlign = Paint.Align.CENTER
-                val left = g.badgeTipX - g.badgeBody - g.badgeTip
-                canvas.drawText(text, left + g.badgeBody / 2 + g.d(1f), paint.baselineForDigits(centerY), paint)
+                canvas.drawText(text, g.badgeTextX, paint.baselineForDigits(centerY), paint)
             }
             badge(g.badgeText(g.maximumDepth), g.y(g.maximumDepth), HUDColor(0.97, 0.98, 1.0), HUDColor(0.45, 0.58, 0.72))
             if (depth != null) badge(g.badgeText(depth), g.y(depth), HUDColor(0.42, 0.86, 0.98), HUDColor(0.04, 0.22, 0.38))

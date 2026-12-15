@@ -162,6 +162,8 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
     savedSlots: Set<Int>,
     onSlotsChanged: () -> Unit,
     onStatus: (String) -> Unit,
+    /** Options of the selected item only (the depth gauge's 「左右鏡像」, 1.8). */
+    itemOptions: @Composable () -> Unit = {},
 ) {
     val transform = settings.transforms[selectedId] ?: HUDTransform()
     val title = definitions.firstOrNull { it.id == selectedId }?.title ?: ""
@@ -184,6 +186,7 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
             Modifier.weight(1f), color = DepthStudioColors.Muted)
         SmallButton("重設此項目", { onChange(settings.withTransform(selectedId, HUDTransform())) }, Modifier.weight(1f), color = DepthStudioColors.Muted)
     }
+    itemOptions()
     Divider()
     HudStyleEditor(title, settings.style(selectedId), originalColor(selectedId), { onChange(settings.withStyle(it, selectedId)) }) {
         val style = settings.style(selectedId)

@@ -6,6 +6,8 @@ import com.bananaflow.depthstudio.core.DepthHUDItems
 import com.bananaflow.depthstudio.core.DiveDataInterpolator
 import com.bananaflow.depthstudio.core.DiveReading
 import com.bananaflow.depthstudio.core.DiveSample
+import com.bananaflow.depthstudio.core.EarlyTurnPlan
+import com.bananaflow.depthstudio.core.HUDSpeedFormat
 import com.bananaflow.depthstudio.core.HUDCountryOption
 import com.bananaflow.depthstudio.core.HUDLayoutSettings
 import com.bananaflow.depthstudio.core.HUDMetrics
@@ -54,7 +56,7 @@ object DepthHudScene {
         "depthValue" -> HudTextSpec("--.-", HudTextLook.depthValue, { it.depthMeters.fixed(1) }, unit = "M", label = "DEPTH")
         "elapsedValue" -> HudTextSpec("--:--", HudTextLook.value, { timeLabel(it.elapsedSeconds) }, label = "DIVE TIME")
         "tempValue" -> HudTextSpec("--", HudTextLook.value, { r -> r.temperatureCelsius?.let { it.fixed(1) + "°" } ?: "--" }, label = "WATER TEMP")
-        "speedValue" -> HudTextSpec("0.0 m/s", HudTextLook.speed, { (it.verticalSpeedMetersPerSecond ?: 0.0).fixed(1) + " m/s" },
+        "speedValue" -> HudTextSpec("0.0 m/s", HudTextLook.speed, { HUDSpeedFormat.text(it.verticalSpeedMetersPerSecond) },
             label = "DEPTH / SEC", labelFirst = false)
         else -> null
     }
@@ -64,21 +66,29 @@ object DepthHudScene {
         interpolator?.reading(sync.watchTime(videoTime))
 
     /** The depth HUD fields at one moment, in drawing order (bottom to top). */
+    /**
+     * [plan]: the dive's declared depth and Early Turn (1.8.1); [hiddenIds]: fields without a
+     * source (the manual nodes have no water temperature).
+     */
     fun items(
         settings: HUDSettings, samples: List<DiveSample>, maximumDepth: Double, reading: DiveReading?,
         width: Float, height: Float, flags: FlagProvider,
+        plan: EarlyTurnPlan = EarlyTurnPlan.NONE, hiddenIds: Set<String> = emptySet(),
     ): List<HudItem> {
         val unit = HUDMetrics.unit(width.toDouble(), height.toDouble())
         val maximum = max(maximumDepth, samples.maxOfOrNull { it.depthMeters } ?: 0.0)
         return DepthHUDItems.drawOrder.mapNotNull { def ->
-            if (settings.visibility[def.id] == false) return@mapNotNull null
+            if (settings.visibility[def.id] == false || def.id in hiddenIds) return@mapNotNull null
             if (def.id in DepthHUDItems.liveIds && reading == null) return@mapNotNull null
             val style = settings.style(def.id)
             when (def.id) {
                 "identityGroup" -> HudItems.identity(settings.displayName, settings.divingType,
                     HUDCountryOption.assetName(settings.country)?.let { flags.flag(it) }, settings.identityScale, style, unit)
                 "profileBlock" -> HudItems.depthProfile(samples, reading, maximum, width, height, unit, style)
-                "depthGauge" -> HudItems.depthGauge(maximum, reading?.depthMeters, unit, style)
+                "depthGauge" -> HudItems.depthGauge(
+                    maximum, reading?.depthMeters, unit, style, mirrored = settings.gaugeMirrored,
+                    declaredDepth = plan.declaredDepth, earlyTurnDepth = if (plan.showsTurn(reading)) plan.turnDepth else null,
+                )
                 else -> {
                     val spec = textSpec(def.id) ?: return@mapNotNull null
                     val text = reading?.let { spec.live?.invoke(it) } ?: spec.text

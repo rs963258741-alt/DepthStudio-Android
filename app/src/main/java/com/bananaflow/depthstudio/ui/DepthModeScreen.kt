@@ -82,6 +82,12 @@ import com.bananaflow.depthstudio.export.HudFrameDrawer
 import com.bananaflow.depthstudio.export.HudVideoExporter
 import com.bananaflow.depthstudio.export.VideoInfo
 import com.bananaflow.depthstudio.hud.DepthHudScene
+import com.bananaflow.depthstudio.core.DepthDataSource
+import com.bananaflow.depthstudio.core.DepthEntry
+import com.bananaflow.depthstudio.core.DepthManualNodes
+import com.bananaflow.depthstudio.core.DiveAverageSpeeds
+import com.bananaflow.depthstudio.core.EarlyTurnRules
+import com.bananaflow.depthstudio.core.WatchTurnInputs
 import com.bananaflow.depthstudio.hud.HudPainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,6 +125,9 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
     var sessionDives by remember { mutableStateOf<List<DiveSessionSplitter.Dive>>(emptyList()) }
     var selectedDive by remember { mutableIntStateOf(0) }
     var sync by remember { mutableStateOf(DiveSyncState()) }
+    var dataSource by remember { mutableStateOf(DepthDataSource.WATCH) }
+    var manualNodes by remember { mutableStateOf(DepthManualNodes()) }
+    var watchTurn by remember { mutableStateOf(WatchTurnInputs()) }
     var aspect by remember { mutableStateOf(OutputAspect.ORIGINAL) }
     var floating by remember { mutableStateOf(false) }
     var confirmingSlot by remember { mutableStateOf<Int?>(null) }
@@ -138,10 +147,23 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
     var previewBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
     var syncBottom by remember { mutableFloatStateOf(0f) }
 
-    val interpolator = remember(record) { record?.let { DiveDataInterpolator.orNull(it.samples) } }
+    // 1.8: the dive the HUD, chart, gauge and export show — the watch log, or the manual
+    // nodes' worked-out dive (null while they are incomplete or invalid).
+    val videoDuration = if (playback.hasVideo && playback.duration > 0) playback.duration else null
+    val manualProfile = remember(dataSource, manualNodes, videoDuration) {
+        if (dataSource == DepthDataSource.MANUAL) manualNodes.profile(videoDuration) else null
+    }
+    val hudRecord = if (dataSource == DepthDataSource.MANUAL) manualProfile?.record else record
+    val currentSync = manualProfile?.sync ?: sync.timelineSync
+    val turnPlan = remember(dataSource, manualNodes.declaredText, manualProfile, watchTurn, record) {
+        if (dataSource == DepthDataSource.MANUAL) EarlyTurnRules.manualPlan(DepthEntry.of(manualNodes.declaredText), manualProfile)
+        else EarlyTurnRules.watchPlan(watchTurn, record?.samples ?: emptyList())
+    }
+    val hiddenIds = if (dataSource == DepthDataSource.MANUAL) setOf("tempValue") else emptySet()
+    val interpolator = remember(hudRecord) { hudRecord?.let { DiveDataInterpolator.orNull(it.samples) } }
     val landmarks = remember(record) { record?.let { DiveLogLandmarks.of(it.samples) } }
-    val samples = record?.samples ?: emptyList()
-    val maximumDepth = record?.maximumDepthMeters ?: record?.samples?.maxOfOrNull { it.depthMeters } ?: 10.0
+    val samples = hudRecord?.samples ?: emptyList()
+    val maximumDepth = hudRecord?.maximumDepthMeters ?: hudRecord?.samples?.maxOfOrNull { it.depthMeters } ?: 10.0
     val stageRatio = if (playback.hasVideo) aspect.ratio(playback.info?.aspect) else 9.0 / 16.0
     val demoReading = remember(interpolator) { interpolator?.reading(11.8) }
     val canExport = playback.hasVideo && samples.size >= 2 && !exporting
@@ -193,6 +215,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                     status = "$format 匯入成功：這個紀錄含 ${dives.size} 次潛水，已顯示最深的第 ${dive.number} 潛（${dive.maximumDepth.fixed(1)} m）；可在 02 選擇其他潛水。"
                 }
                 sync = sync.reset()
+                watchTurn = WatchTurnInputs()
                 logName = name
                 error = null
             } catch (e: Exception) {
@@ -239,9 +262,11 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
 
     fun startExport() {
         val info = playback.info ?: return
-        val rec = record ?: return
+        val rec = hudRecord ?: return
         val size = ExportSizing.renderSize(stageRatio, info.width, info.height)
-        val syncNow = sync.timelineSync
+        val syncNow = currentSync
+        val planNow = turnPlan
+        val hiddenNow = hiddenIds
         val hudNow = hud
         val maxDepth = maximumDepth
         val interp = interpolator
@@ -258,7 +283,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
             try {
                 val outcome = HudVideoExporter(context).export(info, size, HudFrameDrawer { canvas, time ->
                     val reading = DepthHudScene.reading(interp, syncNow, time)
-                    val items = DepthHudScene.items(hudNow, rec.samples, maxDepth, reading, size.width.toFloat(), size.height.toFloat(), flags)
+                    val items = DepthHudScene.items(hudNow, rec.samples, maxDepth, reading, size.width.toFloat(), size.height.toFloat(), flags, planNow, hiddenNow)
                     HudPainter.draw(canvas, size.width.toFloat(), size.height.toFloat(), items, hudNow)
                 }, store) { progress = it }
                 exportedUri = outcome.uri
@@ -300,8 +325,8 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
             onSelect = { selected = it },
             onMove = { id, point -> updateHud(hud.withPosition(id, point)) },
             buildItems = { w, h ->
-                val reading = if (playback.hasVideo) DepthHudScene.reading(interpolator, sync.timelineSync, playback.currentTime) else demoReading
-                DepthHudScene.items(hud, samples, maximumDepth, reading, w, h, flags)
+                val reading = if (playback.hasVideo) DepthHudScene.reading(interpolator, currentSync, playback.currentTime) else demoReading
+                DepthHudScene.items(hud, samples, maximumDepth, reading, w, h, flags, turnPlan, hiddenIds)
             },
         ) {
             if (playback.hasVideo) VideoSurface(playback, surfaceId, Modifier.fillMaxSize()) else EmptyStageBackground()
@@ -342,6 +367,7 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                         sessionDives = emptyList()
                         record = DemoData.depthRecord
                         sync = sync.reset()
+                        watchTurn = WatchTurnInputs()
                         logName = "V8.18 示範資料"
                         status = "已載入 ATMOS Mission2 示範紀錄：37 個 waypoint，最大深度 11.9 m。"
                         error = null
@@ -381,29 +407,36 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
             // 02 / 潛水紀錄摘要與時間同步
             SectionCard(Modifier.onGloballyPositioned { syncBottom = it.boundsInRoot().bottom }) {
                 SectionHeader("02 / 潛水紀錄摘要與時間同步", "選擇同步模式，一邊看影片一邊擷取時間點。", floating) { floating = !floating }
-                if (sessionDives.size >= 2) {
-                    MenuPicker("選擇潛水", sessionDives.map { it.number }, selectedDive,
-                        { n -> sessionDives.firstOrNull { it.number == n }?.let(DiveSessionSplitter::title) ?: "" }) { number ->
-                        val dive = sessionDives.firstOrNull { it.number == number }
-                        if (dive != null && number != selectedDive) {
-                            selectedDive = number
-                            record = dive.record
-                            sync = sync.reset()
-                            status = "已切換到第 ${dive.number} 潛（最大 ${dive.maximumDepth.fixed(1)} m）。請重新設定時間同步。"
+                DataSourcePicker(dataSource) { dataSource = it }
+                if (dataSource == DepthDataSource.MANUAL) {
+                    ManualNodesPanel(manualNodes, { manualNodes = it }, playback)
+                } else {
+                    if (sessionDives.size >= 2) {
+                        MenuPicker("選擇潛水", sessionDives.map { it.number }, selectedDive,
+                            { n -> sessionDives.firstOrNull { it.number == n }?.let(DiveSessionSplitter::title) ?: "" }) { number ->
+                            val dive = sessionDives.firstOrNull { it.number == number }
+                            if (dive != null && number != selectedDive) {
+                                selectedDive = number
+                                record = dive.record
+                                sync = sync.reset()
+                                watchTurn = WatchTurnInputs()
+                                status = "已切換到第 ${dive.number} 潛（最大 ${dive.maximumDepth.fixed(1)} m）。請重新設定時間同步。"
+                            }
                         }
                     }
+                    record?.let { rec ->
+                        val depth = rec.maximumDepthMeters ?: rec.samples.maxOfOrNull { it.depthMeters } ?: 0.0
+                        val duration = rec.durationSeconds ?: rec.samples.maxOfOrNull { it.elapsedSeconds } ?: 0.0
+                        Text(
+                            "潛水紀錄摘要：最大深度 ${depth.fixed(1)} m｜潛水時間 ${DepthHudScene.timeLabel(duration)}" + if (summaryExpanded) " ▲" else " ▼",
+                            color = DepthStudioColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { summaryExpanded = !summaryExpanded },
+                        )
+                        if (summaryExpanded) DiveSummary(rec, logName)
+                    }
+                    if (record != null) WatchEarlyTurnFields(watchTurn, turnPlan) { watchTurn = it }
+                    DiveSyncPanel(sync, { sync = it }, landmarks, record?.samples ?: emptyList(), playback, playback.info?.uri)
                 }
-                record?.let { rec ->
-                    val depth = rec.maximumDepthMeters ?: rec.samples.maxOfOrNull { it.depthMeters } ?: 0.0
-                    val duration = rec.durationSeconds ?: rec.samples.maxOfOrNull { it.elapsedSeconds } ?: 0.0
-                    Text(
-                        "潛水紀錄摘要：最大深度 ${depth.fixed(1)} m｜潛水時間 ${DepthHudScene.timeLabel(duration)}" + if (summaryExpanded) " ▲" else " ▼",
-                        color = DepthStudioColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { summaryExpanded = !summaryExpanded },
-                    )
-                    if (summaryExpanded) DiveSummary(rec, logName)
-                }
-                DiveSyncPanel(sync, { sync = it }, landmarks, samples, playback, playback.info?.uri)
             }
 
             CollapsibleSection("03 / HUD 外觀與自由排版", "每個欄位可獨立移動、縮放與旋轉。", editorExpanded, { editorExpanded = !editorExpanded },
@@ -413,7 +446,12 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                     onSelectId = { selected = it }, editing = editing, onEditingChange = { editing = it },
                     originalColor = { HUDSettings.originalColor(it) }, resetAppearance = { HUDSettings() }, store = store,
                     savedSlots = savedSlots, onSlotsChanged = { savedSlots = hud.savedPresetSlots(store) }, onStatus = { status = it },
-                )
+                ) {
+                    if (selected == "depthGauge") {
+                        Divider()
+                        ToggleRow("左右鏡像", hud.gaugeMirrored) { updateHud(hud.copy(gaugeMirrored = it)) }
+                    }
+                }
             }
 
             CollapsibleSection("04 / HUD 資訊顯示與隱藏", "單獨隱藏不會影響其他資訊欄位。", visibilityExpanded, { visibilityExpanded = !visibilityExpanded },
@@ -515,6 +553,8 @@ private fun DiveSummary(record: DiveRecord, logName: String?) {
             SummaryValue("平均深度", record.averageDepthMeters?.let { "${it.fixed(1)} m" } ?: "—", Modifier.weight(1f))
             SummaryValue("紀錄時間", record.durationSeconds?.let { DepthHudScene.timeLabel(it) } ?: "—", Modifier.weight(1f))
         }
+        // 1.8: from the log's start of descent, first arrival at the real maximum and return to the surface.
+        AverageSpeedsRow(DiveAverageSpeeds.of(DiveLogLandmarks.of(record.samples)))
         record.computerModel?.let { Text("裝置：$it", color = DepthStudioColors.Muted, fontSize = 11.sp) }
         record.serialNumber?.let { Text("序號：$it", color = DepthStudioColors.Muted, fontSize = 11.sp) }
         record.dateTime?.let { Text("紀錄時間：$it", color = DepthStudioColors.Muted, fontSize = 11.sp) }

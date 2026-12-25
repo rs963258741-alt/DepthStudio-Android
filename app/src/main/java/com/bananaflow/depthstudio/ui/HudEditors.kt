@@ -164,10 +164,10 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
     savedSlots: Set<Int>,
     onSlotsChanged: () -> Unit,
     onStatus: (String) -> Unit,
-    /** Options of the selected item only (the depth gauge's 「左右鏡像」, 1.8). */
-    itemOptions: @Composable () -> Unit = {},
     /** 1.11: switches for the whole HUD (出水後隱藏所有數據, 顯示 Reels 安全區), after 整體垂直偏移. */
     globalOptions: @Composable () -> Unit = {},
+    /** Options of the selected item only (the depth gauge's 「左右鏡像」, 1.8; the trailing lambda). */
+    itemOptions: @Composable () -> Unit = {},
 ) {
     val transform = settings.transforms[selectedId] ?: HUDTransform()
     val title = definitions.firstOrNull { it.id == selectedId }?.title ?: ""

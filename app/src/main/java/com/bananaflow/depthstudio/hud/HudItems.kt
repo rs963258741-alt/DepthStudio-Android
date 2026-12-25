@@ -8,12 +8,14 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
+import com.bananaflow.depthstudio.core.DepthProfileBox
 import com.bananaflow.depthstudio.core.DiveReading
 import com.bananaflow.depthstudio.core.DiveSample
 import com.bananaflow.depthstudio.core.EarlyTurnRules
 import com.bananaflow.depthstudio.core.HUDColor
 import com.bananaflow.depthstudio.core.HUDItemStyle
 import com.bananaflow.depthstudio.core.HUDMetrics
+import com.bananaflow.depthstudio.core.HUDTransform
 import com.bananaflow.depthstudio.core.PoolFormat
 import com.bananaflow.depthstudio.core.PoolReading
 import com.bananaflow.depthstudio.core.PoolTimeline
@@ -169,8 +171,22 @@ object HudItems {
     // MARK: Depth profile chart
 
     /** Geometry of the depth profile (mirrors iOS `DepthProfileGeometry`). */
-    class DepthProfileGeometry(val samples: List<DiveSample>, maximumDepth: Double, val width: Float, val height: Float, val unit: Double) {
-        val plot = RectF(width * 0.135f, height * 0.06f, width * 0.135f + width * 0.84f, height * 0.06f + height * 0.70f)
+    /**
+     * 1.11 (iOS 1.9, V2 item 01): [referenceWidth] / [referenceHeight] are the default chart box
+     * (0.91 × 0.18 of the frame). The label column and the time row keep their room from it,
+     * so a stretched or squashed box only changes the plot; the default box is the old layout.
+     */
+    class DepthProfileGeometry(
+        val samples: List<DiveSample>, maximumDepth: Double, val width: Float, val height: Float, val unit: Double,
+        val referenceWidth: Float = width, val referenceHeight: Float = height,
+    ) {
+        val plot = RectF(
+            referenceWidth * 0.135f, referenceHeight * 0.06f,
+            referenceWidth * 0.135f + max(1f, width - referenceWidth * (0.135f + 0.025f)),
+            referenceHeight * 0.06f + max(1f, height - referenceHeight * (0.06f + 0.24f)),
+        )
+        val depthLabelX: Float get() = referenceWidth * 0.06f
+        val timeLabelY: Float get() = height - referenceHeight * 0.09f
         val first = samples.firstOrNull()?.elapsedSeconds ?: 0.0
         val last = max(samples.lastOrNull()?.elapsedSeconds ?: 0.0, first + 0.001)
         val depthLimit = max(10.0, ceil(maximumDepth / 10) * 10)
@@ -191,13 +207,18 @@ object HudItems {
 
     fun depthProfile(
         samples: List<DiveSample>, reading: DiveReading?, maximumDepth: Double, frameWidth: Float, frameHeight: Float,
-        unit: Double, style: HUDItemStyle,
+        unit: Double, style: HUDItemStyle, transform: HUDTransform? = null,
     ): HudItem {
-        val w = frameWidth * 0.91f
-        val h = frameHeight * 0.18f
+        // 1.11: the chart's own box (width and height); null = the original 0.91 × 0.18.
+        val (boxWidth, boxHeight) = DepthProfileBox.size(transform, frameWidth.toDouble(), frameHeight.toDouble())
+        val w = boxWidth.toFloat()
+        val h = boxHeight.toFloat()
         val point = HUDMetrics.point(unit)
         val glow = HudShadow(style.accent(HUDColor.CYAN).withAlpha(style.glowOpacity(0.38)), (5 * point).toFloat())
-        val chart = if (samples.size >= 2) DepthProfileGeometry(samples, maximumDepth, w, h, unit) else null
+        val chart = if (samples.size >= 2) {
+            DepthProfileGeometry(samples, maximumDepth, w, h, unit, frameWidth * DepthProfileBox.DEFAULT_WIDTH.toFloat(),
+                frameHeight * DepthProfileBox.DEFAULT_HEIGHT.toFloat())
+        } else null
         val curveColor = style.accent(HUDColor.CHART_CYAN)
         val marker: ((Canvas) -> Unit)? = if (chart != null && reading != null &&
             reading.elapsedSeconds >= chart.first && reading.elapsedSeconds <= chart.last
@@ -211,7 +232,7 @@ object HudItems {
             HudDraw.dot(canvas, x, y, 8 * pt, android.graphics.Color.WHITE, curveColor.argb, 1.5f * pt, glow)
         } else null
         return HudItem("profileBlock", w, h, itemShadows(style, point, groupGlow = glow),
-            key = "${System.identityHashCode(samples)}|${samples.size}|$maximumDepth|$style|$unit", overlay = marker) { canvas ->
+            key = "${System.identityHashCode(samples)}|${samples.size}|$maximumDepth|$style|$unit|$w|$h", overlay = marker) { canvas ->
             if (chart == null) return@HudItem
             val pt = point.toFloat()
             canvas.save()
@@ -223,12 +244,12 @@ object HudItems {
             for (depth in chart.depthGrid) {
                 val y = chart.y(depth)
                 canvas.drawLine(plot.left, y, plot.right, y, grid)
-                HudDraw.centeredText(canvas, "${depth.toInt()}m", w * 0.06f, y, depthPaint, style.text(HUDColor.WHITE.opacity(0.85)).argb)
+                HudDraw.centeredText(canvas, "${depth.toInt()}m", chart.depthLabelX, y, depthPaint, style.text(HUDColor.WHITE.opacity(0.85)).argb)
             }
             for (part in 1..3) {
                 val x = plot.left + part / 3f * plot.width()
                 canvas.drawLine(x, plot.top, x, plot.bottom, grid)
-                HudDraw.centeredText(canvas, chart.timeLabel(part), x, h * 0.91f, timePaint, style.text(HUDColor.WHITE.opacity(0.8)).argb)
+                HudDraw.centeredText(canvas, chart.timeLabel(part), x, chart.timeLabelY, timePaint, style.text(HUDColor.WHITE.opacity(0.8)).argb)
             }
             canvas.drawPath(HudDraw.polyline(chart.curve), HudDraw.stroke(curveColor.argb, 2 * pt))
             canvas.restore()

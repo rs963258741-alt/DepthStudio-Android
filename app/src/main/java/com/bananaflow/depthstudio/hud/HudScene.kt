@@ -84,7 +84,8 @@ object DepthHudScene {
             when (def.id) {
                 "identityGroup" -> HudItems.identity(settings.displayName, settings.divingType,
                     HUDCountryOption.assetName(settings.country)?.let { flags.flag(it) }, settings.identityScale, style, unit)
-                "profileBlock" -> HudItems.depthProfile(samples, reading, maximum, width, height, unit, style)
+                "profileBlock" -> HudItems.depthProfile(samples, reading, maximum, width, height, unit, style,
+                    settings.transforms["profileBlock"])
                 "depthGauge" -> HudItems.depthGauge(
                     maximum, reading?.depthMeters, unit, style, mirrored = settings.gaugeMirrored,
                     declaredDepth = plan.declaredDepth, earlyTurnDepth = if (plan.showsTurn(reading)) plan.turnDepth else null,

@@ -14,7 +14,24 @@ val hudJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInpu
 data class HUDPoint(val x: Double, val y: Double)
 
 @Serializable
-data class HUDTransform(val scale: Double = 1.0, val rotation: Double = 0.0)
+data class HUDTransform(
+    val scale: Double = 1.0,
+    val rotation: Double = 0.0,
+    /**
+     * 1.11 (iOS 1.9, V2 item 01): the depth chart's own width and height, as fractions of the
+     * frame before 字體大小 × 大小 (`DepthProfileBox`). null (every setting and preset saved
+     * before, and every other field) = the chart's original size.
+     */
+    val width: Double? = null,
+    val height: Double? = null,
+)
+
+/** Keeps a width and height only on the depth chart, within range (old settings have none). */
+internal fun Map<String, HUDTransform>.withChartBox(chartId: String?): Map<String, HUDTransform> = mapValues { (id, t) ->
+    if (id == chartId) {
+        t.copy(width = t.width?.let { DepthProfileBox.clampedWidth(it) }, height = t.height?.let { DepthProfileBox.clampedHeight(it) })
+    } else if (t.width != null || t.height != null) t.copy(width = null, height = null) else t
+}
 
 /** An RGBA colour (0...1). */
 @Serializable
@@ -267,6 +284,10 @@ data class HUDSettings(
     override val styles: Map<String, HUDItemStyle> = emptyMap(),
     /** 1.8: the depth gauge drawn mirrored left-right (scale on the left, badges on the right). */
     val gaugeMirrored: Boolean = false,
+    /** 1.11 (iOS 1.9, V2 item 02): 「出水後隱藏所有數據」 (off for new and old settings). */
+    val hidesAfterSurfacing: Boolean = false,
+    /** 1.11 (iOS 1.9, V2 item 03): 「顯示 Reels 安全區」, an editing aid (off by default). */
+    val showsReelsSafeArea: Boolean = false,
 ) : HUDLayoutSettings<HUDSettings> {
     override val items: List<HUDItemDefinition> get() = DepthHUDItems.all
 
@@ -293,7 +314,7 @@ data class HUDSettings(
             if (v[item.id] == null) v[item.id] = defaults.visibility[item.id] ?: true
         }
         return copy(
-            positions = p, transforms = t, visibility = v,
+            positions = p, transforms = t.withChartBox("profileBlock"), visibility = v,
             opacity = opacity.clamp(0.2, 1.0),
             fontScale = fontScale.clamp(0.7, 1.4),
             verticalOffset = verticalOffset.clamp(-15.0, 25.0),
@@ -343,6 +364,8 @@ data class PoolHUDSettings(
     override val identityScale: Double = 0.80,
     val discipline: String = "DYNB",
     override val styles: Map<String, HUDItemStyle> = emptyMap(),
+    /** 1.11 (iOS 1.9, V2 item 03): 「顯示 Reels 安全區」, an editing aid (off by default). */
+    val showsReelsSafeArea: Boolean = false,
 ) : HUDLayoutSettings<PoolHUDSettings> {
     override val items: List<HUDItemDefinition> get() = PoolHUDItems.all
 
@@ -369,7 +392,7 @@ data class PoolHUDSettings(
             if (v[item.id] == null) v[item.id] = defaults.visibility[item.id] ?: true
         }
         return copy(
-            positions = p, transforms = t, visibility = v,
+            positions = p, transforms = t.withChartBox(null), visibility = v,
             opacity = opacity.clamp(0.2, 1.0),
             fontScale = fontScale.clamp(0.7, 1.4),
             verticalOffset = verticalOffset.clamp(-15.0, 25.0),

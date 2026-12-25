@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bananaflow.depthstudio.core.DiveSurfacing
 import com.bananaflow.depthstudio.core.HUDColor
 import com.bananaflow.depthstudio.core.HUDCountryOption
 import com.bananaflow.depthstudio.core.HUDItemDefinition
@@ -42,6 +43,7 @@ import com.bananaflow.depthstudio.core.HUDItemStyle
 import com.bananaflow.depthstudio.core.HUDLayoutSettings
 import com.bananaflow.depthstudio.core.HUDTransform
 import com.bananaflow.depthstudio.core.KeyValueStore
+import com.bananaflow.depthstudio.core.ReelsSafeArea
 import com.bananaflow.depthstudio.core.roundedAway
 import kotlin.math.abs
 import kotlin.math.min
@@ -164,6 +166,8 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
     onStatus: (String) -> Unit,
     /** Options of the selected item only (the depth gauge's 「左右鏡像」, 1.8). */
     itemOptions: @Composable () -> Unit = {},
+    /** 1.11: switches for the whole HUD (出水後隱藏所有數據, 顯示 Reels 安全區), after 整體垂直偏移. */
+    globalOptions: @Composable () -> Unit = {},
 ) {
     val transform = settings.transforms[selectedId] ?: HUDTransform()
     val title = definitions.firstOrNull { it.id == selectedId }?.title ?: ""
@@ -199,6 +203,7 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
     SliderRow("HUD 透明度", settings.opacity, 0.2..1.0, "%", 100.0) { onChange(settings.withLayout(opacity = it)) }
     SliderRow("HUD 字體大小", settings.fontScale, 0.7..1.4, "%", 100.0) { onChange(settings.withLayout(fontScale = it)) }
     SliderRow("HUD 整體垂直偏移", settings.verticalOffset, -15.0..25.0, "%") { onChange(settings.withLayout(verticalOffset = it)) }
+    globalOptions()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallButton("恢復預設位置", { onChange(settings.restoringDefaultPositions(store)) })
         SmallButton("重設外觀", { onChange(resetAppearance().restoringDefaultPositions(store)) }, color = DepthStudioColors.Muted)
@@ -215,6 +220,35 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
         }
     }
     HelpText("排版模式開啟時，直接拖曳預覽中的任一 HUD 欄位；位置會依畫面比例儲存，項目中心會吸附到畫面正中央（依目前版型）及其他可見欄位。")
+}
+
+private val WarningColor = Color(ReelsSafeArea.WARNING_COLOR.argb)
+
+/**
+ * 1.11 (iOS 1.9, V2 item 02): 「出水後隱藏所有數據」 with the surfacing it uses, or the warning
+ * when there is none (the HUD then keeps showing).
+ */
+@Composable
+fun SurfacingSwitch(checked: Boolean, surfacingTime: Double?, onChange: (Boolean) -> Unit) {
+    ToggleRow(DiveSurfacing.SWITCH_TITLE, checked, onChange = onChange)
+    HelpText("開啟後，從出水時間起整組 HUD 立即消失，影片與原音繼續播放；各欄位的顯示勾選不變。")
+    if (checked) {
+        if (surfacingTime != null) {
+            Text("出水時間：影片 ${DiveSurfacing.clock(surfacingTime)}", color = DepthStudioColors.Muted, fontSize = 12.sp)
+        } else {
+            Text("⚠ ${DiveSurfacing.UNKNOWN_MESSAGE}", color = WarningColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** 1.11 (iOS 1.9, V2 item 03): 「顯示 Reels 安全區」 (an editing aid, never in the video). */
+@Composable
+fun ReelsSafeAreaSwitch(checked: Boolean, stageRatio: Double, onChange: (Boolean) -> Unit) {
+    ToggleRow(ReelsSafeArea.TITLE, checked, onChange = onChange)
+    HelpText("以細框標示建議擺放區，避開 Reels 頂部標題、右側按鈕與底部帳號、說明文字；超出的欄位以橘色外框提醒，仍可自由拖曳。只在編輯時顯示，不會輸出到影片。")
+    if (checked && !ReelsSafeArea.applies(stageRatio)) {
+        Text(ReelsSafeArea.OTHER_RATIO_HINT, color = WarningColor, fontSize = 12.sp)
+    }
 }
 
 /** 04 / HUD 資訊顯示與隱藏. */

@@ -29,6 +29,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import com.bananaflow.depthstudio.core.DiveSurfacing
 import com.bananaflow.depthstudio.core.ExportNaming
 import com.bananaflow.depthstudio.core.KeyValueStore
 import com.bananaflow.depthstudio.core.PixelSize
@@ -48,6 +49,20 @@ import kotlin.math.floor
 /** Draws the HUD of one moment (video seconds) onto a transparent canvas of the output size. */
 fun interface HudFrameDrawer {
     fun draw(canvas: Canvas, videoTime: Double)
+
+    /**
+     * 1.11 (iOS 1.9, V2 item 02): the video time from which no HUD is drawn
+     * (「出水後隱藏所有數據」), judged for every frame; null = never.
+     */
+    fun hiddenFrom(): Double? = null
+
+    companion object {
+        /** [drawer] with nothing drawn from [from] on (the drawer itself when null). */
+        fun hiding(from: Double?, drawer: HudFrameDrawer): HudFrameDrawer = if (from == null) drawer else object : HudFrameDrawer {
+            override fun draw(canvas: Canvas, videoTime: Double) = drawer.draw(canvas, videoTime)
+            override fun hiddenFrom(): Double = from
+        }
+    }
 }
 
 class ExportFailure(message: String) : Exception(message)
@@ -246,12 +261,21 @@ private class HudOverlay(private val size: PixelSize, private val drawer: HudFra
     private var pixels: IntBuffer? = null
     private var lastKey = Long.MIN_VALUE
 
+    private val hiddenFrom = drawer.hiddenFrom()
+
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val seconds = presentationTimeUs / 1_000_000.0
-        val key = floor(seconds / step).toLong()
+        // 1.11: from the surfacing frame on (this frame's own time, not the HUD step) the
+        // overlay is empty; the same bitmap is cleared once, so no memory is added.
+        val key = if (DiveSurfacing.hides(seconds, hiddenFrom)) HIDDEN_KEY else floor(seconds / step).toLong()
         bitmap?.let { if (key == lastKey) return it }
         try {
             val target = bitmap ?: Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).also { bitmap = it }
+            if (key == HIDDEN_KEY) {
+                target.eraseColor(Color.TRANSPARENT)
+                lastKey = key
+                return target
+            }
             target.eraseColor(Color.TRANSPARENT)
             drawer.draw(Canvas(target), key * step)
             unpremultiply(target)
@@ -271,6 +295,10 @@ private class HudOverlay(private val size: PixelSize, private val drawer: HudFra
      * colour in the bitmap's memory so semi-transparent parts (glows, the HUD's opacity) are not
      * darkened in the export. Only partly transparent pixels change.
      */
+    private companion object {
+        const val HIDDEN_KEY = Long.MIN_VALUE + 1
+    }
+
     private fun unpremultiply(bitmap: Bitmap) {
         val count = bitmap.width * bitmap.height
         val buffer = pixels?.takeIf { it.capacity() == count }

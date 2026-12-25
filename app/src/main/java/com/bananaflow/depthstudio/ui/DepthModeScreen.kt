@@ -70,6 +70,7 @@ import com.bananaflow.depthstudio.core.DiveDataInterpolator
 import com.bananaflow.depthstudio.core.DiveLogLandmarks
 import com.bananaflow.depthstudio.core.DiveRecord
 import com.bananaflow.depthstudio.core.DiveSessionSplitter
+import com.bananaflow.depthstudio.core.DiveSurfacing
 import com.bananaflow.depthstudio.core.DiveSyncState
 import com.bananaflow.depthstudio.core.ExportHelp
 import com.bananaflow.depthstudio.core.ExportProgressClock
@@ -77,6 +78,7 @@ import com.bananaflow.depthstudio.core.ExportSizing
 import com.bananaflow.depthstudio.core.GarminFitParser
 import com.bananaflow.depthstudio.core.HUDSettings
 import com.bananaflow.depthstudio.core.OutputAspect
+import com.bananaflow.depthstudio.core.ReelsSafeArea
 import com.bananaflow.depthstudio.core.fixed
 import com.bananaflow.depthstudio.export.HudFrameDrawer
 import com.bananaflow.depthstudio.export.HudVideoExporter
@@ -163,6 +165,15 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
     val samples = hudRecord?.samples ?: emptyList()
     val maximumDepth = hudRecord?.maximumDepthMeters ?: hudRecord?.samples?.maxOfOrNull { it.depthMeters } ?: 10.0
     val stageRatio = if (playback.hasVideo) aspect.ratio(playback.info?.aspect) else 9.0 / 16.0
+    // 1.11 (iOS 1.9, V2 item 02): the surfacing in video time — the manual nodes' 「回到水面」,
+    // or the selected dive's surfacing through the current sync; null when it is not reliable.
+    val surfacingVideoTime = remember(dataSource, manualProfile, record, currentSync) {
+        if (dataSource == DepthDataSource.MANUAL) manualProfile?.surfaceTime
+        else record?.let { DiveSurfacing.videoTime(it.samples, currentSync) }
+    }
+    val hudHideTime = if (hud.hidesAfterSurfacing) surfacingVideoTime else null
+    // 1.11 (V2 item 03): the Reels guide on a 9:16 stage only (otherwise 03 shows a hint).
+    val showsReelsGuide = hud.showsReelsSafeArea && ReelsSafeArea.applies(stageRatio)
     val demoReading = remember(interpolator) { interpolator?.reading(11.8) }
     val canExport = playback.hasVideo && samples.size >= 2 && !exporting
     val previewScrolledAway = previewBottom < containerTop + with(density) { 8.dp.toPx() }
@@ -267,14 +278,15 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
         val hudNow = hud
         val maxDepth = maximumDepth
         val interp = interpolator
+        val hideNow = hudHideTime
         val spec = outputSpec().removePrefix("輸出規格：")
         error = null
         status = "開始輸出；輸出期間請留在 App 內，可隨時按「取消輸出」。"
-        exports.start(info, size, spec, HudFrameDrawer { canvas, time ->
+        exports.start(info, size, spec, HudFrameDrawer.hiding(hideNow, HudFrameDrawer { canvas, time ->
             val reading = DepthHudScene.reading(interp, syncNow, time)
             val items = DepthHudScene.items(hudNow, rec.samples, maxDepth, reading, size.width.toFloat(), size.height.toFloat(), flags, planNow, hiddenNow)
             HudPainter.draw(canvas, size.width.toFloat(), size.height.toFloat(), items, hudNow)
-        }, before = { playback.releaseDecoderForExport() }, after = { playback.restoreAfterExport() })
+        }), before = { playback.releaseDecoderForExport() }, after = { playback.restoreAfterExport() })
     }
 
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -301,10 +313,14 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
             selectedId = selected,
             onSelect = { selected = it },
             onMove = { id, point -> updateHud(hud.withPosition(id, point)) },
-            buildItems = { w, h ->
+            buildItems = { w, h, shown ->
                 val reading = if (playback.hasVideo) DepthHudScene.reading(interpolator, currentSync, playback.currentTime) else demoReading
-                DepthHudScene.items(hud, samples, maximumDepth, reading, w, h, flags, turnPlan, hiddenIds)
+                DepthHudScene.items(shown, samples, maximumDepth, reading, w, h, flags, turnPlan, hiddenIds)
             },
+            resizableId = "profileBlock",
+            onResize = { id, transform, point -> updateHud(hud.withTransform(id, transform).withPosition(id, point)) },
+            hidesAll = { playback.hasVideo && DiveSurfacing.hides(playback.currentTime, hudHideTime) },
+            showsSafeArea = showsReelsGuide && surfaceId == "stage",
         ) {
             if (playback.hasVideo) VideoSurface(playback, surfaceId, Modifier.fillMaxSize()) else EmptyStageBackground()
         }
@@ -423,10 +439,17 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                     onSelectId = { selected = it }, editing = editing, onEditingChange = { editing = it },
                     originalColor = { HUDSettings.originalColor(it) }, resetAppearance = { HUDSettings() }, store = store,
                     savedSlots = savedSlots, onSlotsChanged = { savedSlots = hud.savedPresetSlots(store) }, onStatus = { status = it },
+                    globalOptions = {
+                        SurfacingSwitch(hud.hidesAfterSurfacing, surfacingVideoTime) { updateHud(hud.copy(hidesAfterSurfacing = it)) }
+                        ReelsSafeAreaSwitch(hud.showsReelsSafeArea, stageRatio) { updateHud(hud.copy(showsReelsSafeArea = it)) }
+                    },
                 ) {
                     if (selected == "depthGauge") {
                         Divider()
                         ToggleRow("左右鏡像", hud.gaugeMirrored) { updateHud(hud.copy(gaugeMirrored = it)) }
+                    }
+                    if (selected == "profileBlock") {
+                        HelpText("排版開啟時，拖曳曲線左右兩邊的中點只改寬度、上下兩邊的中點只改高度（另一邊固定）；拖曳角點或雙指縮放維持比例。")
                     }
                 }
             }

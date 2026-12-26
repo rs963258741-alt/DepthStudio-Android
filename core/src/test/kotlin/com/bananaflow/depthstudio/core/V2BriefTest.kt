@@ -158,36 +158,24 @@ class V2BriefTest {
 
     @Test fun reelsSafeAreaFrameAndCheck() {
         val area = ReelsSafeArea.rect(1080.0, 1920.0)
-        val inner = ReelsSafeArea.notch(1080.0, 1920.0)
-        println("[v2] Reels 1080×1920: x ${area.left}…${area.right}, y ${area.top}…${area.bottom}, buttons from x ${inner.x}, y ${inner.y}")
-        assertEquals(70.0, area.left, 0.01)
-        assertEquals(1025.0, area.right, 0.01)
-        assertEquals(250.0, area.top, 0.01)
-        assertEquals(1500.0, area.bottom, 0.01)
-        assertEquals(880.0, inner.x, 0.01)
-        assertEquals(860.0, inner.y, 0.01)
-        assertEquals(
-            listOf(70 to 250, 1025 to 250, 1025 to 860, 880 to 860, 880 to 1500, 70 to 1500),
-            ReelsSafeArea.outline(1080.0, 1920.0).map { Math.round(it.x).toInt() to Math.round(it.y).toInt() },
-        )
+        println("[v2] Reels 1080×1920: x ${area.left}…${area.right}, y ${area.top}…${area.bottom}")
+        assertEquals("the whole 9:16 picture", ReelsSafeArea.Area(0.0, 0.0, 1080.0, 1920.0), area)
         assertTrue(ReelsSafeArea.applies(1080.0 / 1920))
         assertTrue(ReelsSafeArea.applies(2160.0 / 3840))
         assertFalse(ReelsSafeArea.applies(16.0 / 9))
         assertFalse(ReelsSafeArea.applies(4.0 / 5))
         fun inside(x: Double, y: Double, w: Double, h: Double, degrees: Double = 0.0) =
             ReelsSafeArea.contains(x, y, w, h, degrees, 1080.0, 1920.0)
-        assertTrue("the whole upper part", inside(547.5, 555.0, 955.0, 610.0))
-        assertTrue("the whole left part", inside(475.0, 875.0, 810.0, 1250.0))
-        assertFalse("the outer rectangle reaches under the buttons", inside(547.5, 875.0, 955.0, 1250.0))
-        assertTrue("right side above the buttons", inside(960.0, 700.0, 100.0, 50.0))
-        assertFalse("on the buttons", inside(960.0, 900.0, 100.0, 50.0))
-        assertFalse("half on the buttons", inside(960.0, 840.0, 100.0, 50.0))
-        assertTrue(inside(500.0, 1460.0, 100.0, 60.0))
-        assertFalse("account name and caption", inside(500.0, 1480.0, 100.0, 60.0))
-        assertTrue(inside(500.0, 330.0, 300.0, 100.0))
-        assertFalse("300 tall when turned", inside(500.0, 330.0, 300.0, 100.0, 90.0))
-        assertFalse("an edge crosses the buttons' corner", inside(840.0, 900.0, 300.0, 60.0, 45.0))
+        assertTrue("the whole picture", inside(540.0, 960.0, 1080.0, 1920.0))
+        assertTrue("where Instagram has its buttons: allowed", inside(960.0, 1700.0, 200.0, 100.0))
+        assertTrue("touching the top left corner", inside(100.0, 50.0, 200.0, 100.0))
+        assertFalse("2 px outside on the left", inside(98.0, 50.0, 200.0, 100.0))
+        assertFalse("right", inside(982.0, 700.0, 200.0, 100.0))
+        assertFalse("top", inside(500.0, 48.0, 200.0, 100.0))
+        assertFalse("bottom", inside(500.0, 1872.0, 200.0, 100.0))
+        assertTrue(inside(500.0, 60.0, 300.0, 100.0))
+        assertFalse("300 tall when turned", inside(500.0, 60.0, 300.0, 100.0, 90.0))
         val (cw, ch) = DepthProfileBox.size(HUDTransform(), 1080.0, 1920.0)
-        assertFalse(ReelsSafeArea.contains(540.0, 1920 * 0.89, cw, ch, 0.0, 1080.0, 1920.0))
+        assertTrue("the default chart is on the picture", ReelsSafeArea.contains(540.0, 1920 * 0.89, cw, ch, 0.0, 1080.0, 1920.0))
     }
 }

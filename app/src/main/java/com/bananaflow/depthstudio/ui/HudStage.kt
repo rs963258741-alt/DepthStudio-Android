@@ -40,10 +40,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.bananaflow.depthstudio.core.DepthProfileResize
 import com.bananaflow.depthstudio.core.HUDResize
@@ -324,29 +321,17 @@ private fun DrawScope.drawResizeHandles(p: HudPlacement, density: Float, cyan: C
     }
 }
 
-/** The Reels safe area (an L, 1.11.1): a thin dashed frame and a translucent mask outside it, under the HUD. */
+/** The Reels safe area: a thin dashed frame just inside the edge of the 9:16 picture, under the HUD. */
 private fun DrawScope.drawSafeArea(w: Float, h: Float, density: Float) {
-    val area = ReelsSafeArea.rect(w.toDouble(), h.toDouble())
-    val shape = Path().apply {
-        ReelsSafeArea.outline(w.toDouble(), h.toDouble()).forEachIndexed { i, p ->
-            if (i == 0) moveTo(p.x.toFloat(), p.y.toFloat()) else lineTo(p.x.toFloat(), p.y.toFloat())
-        }
-        close()
-    }
-    val mask = Path().apply {
-        fillType = PathFillType.EvenOdd
-        addRect(Rect(0f, 0f, w, h))
-        addPath(shape)
-    }
-    drawPath(mask, Color.Black.copy(alpha = 0.42f))
-    drawPath(shape, Color.White.copy(alpha = 0.85f),
-        style = Stroke(width = density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * density, 3 * density))))
+    drawRect(Color.White.copy(alpha = 0.85f), Offset(density, density), Size(w - 2 * density, h - 2 * density),
+        style = Stroke(width = 1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * density, 3 * density))))
     drawIntoCanvas { canvas ->
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.argb(204, 255, 255, 255)
             textSize = 9 * density
             isFakeBoldText = true
+            textAlign = android.graphics.Paint.Align.CENTER
         }
-        canvas.nativeCanvas.drawText("Reels 安全區", area.left.toFloat() + 4 * density, area.top.toFloat() + 12 * density, paint)
+        canvas.nativeCanvas.drawText("Reels 安全區", w / 2, 14 * density, paint)
     }
 }

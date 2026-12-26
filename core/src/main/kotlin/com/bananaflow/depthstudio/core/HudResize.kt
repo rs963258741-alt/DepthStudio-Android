@@ -173,25 +173,14 @@ class DepthProfileResize(
 }
 
 /**
- * 1.11 (iOS 1.9, V2 item 03): the Instagram Reels safe area, to keep the HUD clear of the Reels
- * title at the top, the buttons on the right and the account name and caption at the bottom.
+ * 1.11 (iOS 1.9, V2 item 03): the Instagram Reels safe area.
  *
- * 1.11.1 (iOS 1.9.1): what Instagram covers on an ordinary (not ad) 9:16 Reel, in pixels of a
- * 1080 × 1920 frame. The free area is an L: the like / comment / share buttons only start about
- * halfway down, so the upper part is almost the full width. These are the strictest of the
- * measured layouts (Instagram publishes none; Meta's 14 % / 35 % / 6 % rectangle, used in 1.11.0,
- * is its rule for ads). Left and right also cover the sides a taller phone crops. Same numbers as
- * iOS and the web. The guide, its mask and the orange outlines are editing aids only, never in
- * the export.
+ * 1.11.2 (iOS 1.9.2): the safe area is the whole 9:16 picture, as the user defined it: a field only
+ * has to stay on the 9:16 screen. No room is kept for Instagram's own title, buttons or caption
+ * (1.11.0 and 1.11.1 did). The stage is that picture. The frame and the orange outlines are editing
+ * aids only, never in the export.
  */
 object ReelsSafeArea {
-    const val TOP_MARGIN = 250.0 / 1920
-    const val BOTTOM_MARGIN = 420.0 / 1920
-    const val LEFT_MARGIN = 70.0 / 1080
-    const val RIGHT_MARGIN = 55.0 / 1080
-    /** The column of buttons at the lower right: its width and where it starts. */
-    const val RAIL_WIDTH = 200.0 / 1080
-    const val RAIL_TOP = 860.0 / 1920
     const val RATIO = 9.0 / 16.0
     /** The orange of the outlines (iOS `warningColor`). */
     val WARNING_COLOR = HUDColor(1.0, 0.58, 0.10)
@@ -204,41 +193,17 @@ object ReelsSafeArea {
 
     data class Area(val left: Double, val top: Double, val right: Double, val bottom: Double)
 
-    /** The outer rectangle; the button column ([notch]) is cut out of its lower right corner. */
-    fun rect(width: Double, height: Double): Area =
-        Area(width * LEFT_MARGIN, height * TOP_MARGIN, width * (1 - RIGHT_MARGIN), height * (1 - BOTTOM_MARGIN))
+    /** The safe area of a 9:16 frame: all of it. */
+    fun rect(width: Double, height: Double): Area = Area(0.0, 0.0, width, height)
 
-    /** The inner corner of the L: right of `x` and below `y` are Instagram's buttons. */
-    fun notch(width: Double, height: Double): HUDVector = HUDVector(width * (1 - RAIL_WIDTH), height * RAIL_TOP)
-
-    /** The L's six corners, clockwise from the top left. */
-    fun outline(width: Double, height: Double): List<HUDVector> {
-        val area = rect(width, height)
-        val inner = notch(width, height)
-        return listOf(
-            HUDVector(area.left, area.top), HUDVector(area.right, area.top), HUDVector(area.right, inner.y),
-            inner, HUDVector(inner.x, area.bottom), HUDVector(area.left, area.bottom),
-        )
-    }
-
-    /** True when the whole rotated box is inside the L ([slack] for rounding). */
+    /** True when the whole rotated box is on the screen ([slack] for rounding). */
     fun contains(
         cx: Double, cy: Double, width: Double, height: Double, rotationDegrees: Double,
         frameWidth: Double, frameHeight: Double, slack: Double = 0.5,
     ): Boolean {
         val area = rect(frameWidth, frameHeight)
-        val corners = HUDResize.corners(cx, cy, width, height, rotationDegrees)
-        if (!corners.all {
-                it.x >= area.left - slack && it.x <= area.right + slack && it.y >= area.top - slack && it.y <= area.bottom + slack
-            }) return false
-        // The part of the box right of the notch (its corners, and where its edges cross) must be above it.
-        val inner = notch(frameWidth, frameHeight)
-        val x = inner.x + slack
-        val y = inner.y + slack
-        return corners.indices.all { i ->
-            val p = corners[i]
-            val q = corners[(i + 1) % corners.size]
-            !(p.x > x && p.y > y) && ((p.x > x) == (q.x > x) || p.y + (q.y - p.y) * (x - p.x) / (q.x - p.x) <= y)
+        return HUDResize.corners(cx, cy, width, height, rotationDegrees).all {
+            it.x >= area.left - slack && it.x <= area.right + slack && it.y >= area.top - slack && it.y <= area.bottom + slack
         }
     }
 }

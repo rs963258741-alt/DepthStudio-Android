@@ -245,7 +245,7 @@ fun SurfacingSwitch(checked: Boolean, surfacingTime: Double?, onChange: (Boolean
 @Composable
 fun ReelsSafeAreaSwitch(checked: Boolean, stageRatio: Double, onChange: (Boolean) -> Unit) {
     ToggleRow(ReelsSafeArea.TITLE, checked, onChange = onChange)
-    HelpText("以細框標示建議擺放區，避開 Reels 頂部標題、右側按鈕與底部帳號、說明文字；超出的欄位以橘色外框提醒，仍可自由拖曳。只在編輯時顯示，不會輸出到影片。")
+    HelpText("依 Instagram Reels 一般貼文的 9:16 畫面標示不會被介面遮住的範圍：避開頂部標題、底部帳號與說明文字，以及右下方的按讚、留言、分享按鈕（所以是 L 形）。超出的欄位以橘色外框提醒，仍可自由拖曳。只在編輯時顯示，不會輸出到影片。")
     if (checked && !ReelsSafeArea.applies(stageRatio)) {
         Text(ReelsSafeArea.OTHER_RATIO_HINT, color = WarningColor, fontSize = 12.sp)
     }

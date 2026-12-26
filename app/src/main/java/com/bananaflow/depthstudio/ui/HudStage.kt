@@ -324,17 +324,22 @@ private fun DrawScope.drawResizeHandles(p: HudPlacement, density: Float, cyan: C
     }
 }
 
-/** The Reels safe area: a thin dashed frame and a translucent mask outside it, under the HUD. */
+/** The Reels safe area (an L, 1.11.1): a thin dashed frame and a translucent mask outside it, under the HUD. */
 private fun DrawScope.drawSafeArea(w: Float, h: Float, density: Float) {
     val area = ReelsSafeArea.rect(w.toDouble(), h.toDouble())
-    val rect = Rect(area.left.toFloat(), area.top.toFloat(), area.right.toFloat(), area.bottom.toFloat())
+    val shape = Path().apply {
+        ReelsSafeArea.outline(w.toDouble(), h.toDouble()).forEachIndexed { i, p ->
+            if (i == 0) moveTo(p.x.toFloat(), p.y.toFloat()) else lineTo(p.x.toFloat(), p.y.toFloat())
+        }
+        close()
+    }
     val mask = Path().apply {
         fillType = PathFillType.EvenOdd
         addRect(Rect(0f, 0f, w, h))
-        addRect(rect)
+        addPath(shape)
     }
     drawPath(mask, Color.Black.copy(alpha = 0.42f))
-    drawRect(Color.White.copy(alpha = 0.85f), rect.topLeft, rect.size,
+    drawPath(shape, Color.White.copy(alpha = 0.85f),
         style = Stroke(width = density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * density, 3 * density))))
     drawIntoCanvas { canvas ->
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -342,6 +347,6 @@ private fun DrawScope.drawSafeArea(w: Float, h: Float, density: Float) {
             textSize = 9 * density
             isFakeBoldText = true
         }
-        canvas.nativeCanvas.drawText("Reels 安全區", rect.left + 4 * density, rect.top + 12 * density, paint)
+        canvas.nativeCanvas.drawText("Reels 安全區", area.left.toFloat() + 4 * density, area.top.toFloat() + 12 * density, paint)
     }
 }

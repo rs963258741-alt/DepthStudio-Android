@@ -286,8 +286,6 @@ data class HUDSettings(
     val gaugeMirrored: Boolean = false,
     /** 1.11 (iOS 1.9, V2 item 02): 「出水後隱藏所有數據」 (off for new and old settings). */
     val hidesAfterSurfacing: Boolean = false,
-    /** 1.11 (iOS 1.9, V2 item 03): 「顯示 Reels 安全區」, an editing aid (off by default). */
-    val showsReelsSafeArea: Boolean = false,
 ) : HUDLayoutSettings<HUDSettings> {
     override val items: List<HUDItemDefinition> get() = DepthHUDItems.all
 
@@ -364,8 +362,6 @@ data class PoolHUDSettings(
     override val identityScale: Double = 0.80,
     val discipline: String = "DYNB",
     override val styles: Map<String, HUDItemStyle> = emptyMap(),
-    /** 1.11 (iOS 1.9, V2 item 03): 「顯示 Reels 安全區」, an editing aid (off by default). */
-    val showsReelsSafeArea: Boolean = false,
 ) : HUDLayoutSettings<PoolHUDSettings> {
     override val items: List<HUDItemDefinition> get() = PoolHUDItems.all
 

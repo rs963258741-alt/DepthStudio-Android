@@ -26,8 +26,8 @@
 - 國家選項（1.7.1，同 iOS）：已移除「中華民國」與 `flag_roc` 圖檔；舊設定的 `roc` 由 `mergingDefaults` 改為中華台北。
 - 數值＋單位＋標籤區塊（Android 1.8.x／iOS 1.8.0）：即時深度「DEPTH」、泳池累積距離「DISTANCE」，數值、單位「M」與標籤是同一區塊（`HudItems.labeled` 的 `unitLabel`），一起移動、縮放、旋轉。
 - iOS 1.8.x 同步（Android 1.10.0）：02 資料來源「手錶數據／手動節點（無需手錶）」（`ManualNodes.kt`、`ManualNodesUi.kt`）、宣告深度與 Early Turn（`EarlyTurn.kt`，深度計 `GaugeGeometry`）、平均速率、深度計「左右鏡像」（`HUDSettings.gaugeMirrored`）、平滑速率與水溫單位、可拖曳的小／中／大預覽影像（`FloatingPreview.kt`）、輸出狀態＋取消＋重試儲存（`ExportJob.kt`、`ExportJobs.kt`）。iOS 的背景輸出（BGContinuedProcessingTask）沒有移植：Android 不用前景服務（避免 Play 的 FGS 宣告），輸出期間請留在 App 內。
-- iOS 1.9.0（Android 1.11.0，2026-12-24 V2）：`core/HudResize.kt`（`DepthProfileBox`、`HUDResizeHandle`、`DepthProfileResize`、`ReelsSafeArea`、`DiveSurfacing`，與 iOS 同規則）；`HUDTransform.width／height`（只有 `profileBlock`，`withChartBox`）、`HUDSettings.hidesAfterSurfacing`／`showsReelsSafeArea`、`PoolHUDSettings.showsReelsSafeArea`（預設關，舊設定相容）。`HudStage` 的手柄、雙指縮放、Reels 遮罩與橘框（只在主舞台）；`HudFrameDrawer.hiding` 讓輸出從出水那一格起不畫 HUD（依實際影格時間，不受 20 Hz HUD 量化影響）。測試 `V2BriefTest`、`V2IntegrationTest`（`[v2]`）。Compose 部分沒有 UI 測試，只靠 CI 編譯與 lint。
-- iOS 1.9.2（Android 1.11.2）：Reels 安全區＝整個 9:16 畫面（使用者定義），欄位只要不超出畫面外就好，不替 Instagram 介面留空間（1.11.0 的矩形、1.11.1 的 L 形已移除，不要再加回來）。舞台邊緣畫細框、沒有遮罩；旋轉後任一角超出才加橘色外框。三個平台規則相同。
+- iOS 1.9.0（Android 1.11.0，2026-12-24 V2）：`core/HudResize.kt`（`DepthProfileBox`、`HUDResizeHandle`、`DepthProfileResize`、`DiveSurfacing`，與 iOS 同規則）；`HUDTransform.width／height`（只有 `profileBlock`，`withChartBox`）、`HUDSettings.hidesAfterSurfacing`（預設關，舊設定相容）。`HudStage` 的手柄、雙指縮放（只在主舞台）；`HudFrameDrawer.hiding` 讓輸出從出水那一格起不畫 HUD（依實際影格時間，不受 20 Hz HUD 量化影響）。測試 `V2BriefTest`、`V2IntegrationTest`（`[v2]`）。Compose 部分沒有 UI 測試，只靠 CI 編譯與 lint。
+- iOS 1.9.3（Android 1.11.3，使用者要求）：Reels 安全區功能全部移除（1.11.0–1.11.2 的開關、框線、橘色外框），不要再加回來。舊設定的 `showsReelsSafeArea` 讀取時忽略。
 - 與 iOS 的差異：字體顏色用色盤（Android 沒有系統調色盤）；泳池 AI 分析用區塊比對光流（`FrameMotion`），iOS 用 Apple Vision；輸出存到相簿的 Movies/DepthStudio。
 
 ## 本機檢查（不需 Android SDK）

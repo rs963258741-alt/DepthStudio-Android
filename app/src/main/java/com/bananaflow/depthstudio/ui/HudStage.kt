@@ -46,7 +46,6 @@ import com.bananaflow.depthstudio.core.DepthProfileResize
 import com.bananaflow.depthstudio.core.HUDResize
 import com.bananaflow.depthstudio.core.HUDResizeHandle
 import com.bananaflow.depthstudio.core.HUDTransform
-import com.bananaflow.depthstudio.core.ReelsSafeArea
 import kotlin.math.hypot
 
 /** Flag images from res/drawable-nodpi, decoded once. */
@@ -70,8 +69,7 @@ class ResourceFlags(private val context: Context) : FlagProvider {
  * 1.11 (iOS 1.9, V2): the selected [resizableId] (the depth chart) gets eight handles — edge
  * midpoints change only its width or height, corners and a two-finger pinch keep the ratio
  * ([onResize]); [hidesAll] (read while drawing, so playback does not recompose the screen)
- * hides the whole HUD after the surfacing; [showsSafeArea] draws the Reels safe area and an
- * orange outline around fields outside it. Handles, guide and outlines are editing aids only.
+ * hides the whole HUD after the surfacing. The handles are editing aids only.
  */
 @Composable
 fun <T : HUDLayoutSettings<T>> HudStage(
@@ -86,7 +84,6 @@ fun <T : HUDLayoutSettings<T>> HudStage(
     resizableId: String? = null,
     onResize: (String, HUDTransform, HUDPoint) -> Unit = { _, _, _ -> },
     hidesAll: () -> Boolean = { false },
-    showsSafeArea: Boolean = false,
     background: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current.density
@@ -222,7 +219,6 @@ fun <T : HUDLayoutSettings<T>> HudStage(
         ) {
             val w = size.width
             val h = size.height
-            if (showsSafeArea) drawSafeArea(w, h, density)
             if (hidesAll()) {
                 // 1.11: after the surfacing nothing of the HUD is drawn or can be touched.
                 synchronized(placements) { placements.clear() }
@@ -237,20 +233,6 @@ fun <T : HUDLayoutSettings<T>> HudStage(
             synchronized(placements) {
                 placements.clear()
                 placements.addAll(placed)
-            }
-            if (showsSafeArea) {
-                val orange = Color(ReelsSafeArea.WARNING_COLOR.argb)
-                for (p in placed) {
-                    val bw = p.width * p.scale
-                    val bh = p.height * p.scale
-                    if (ReelsSafeArea.contains(p.centerX.toDouble(), p.centerY.toDouble(), bw.toDouble(), bh.toDouble(),
-                            p.rotation.toDouble(), w.toDouble(), h.toDouble(), 0.5 * density)) continue
-                    translate(p.centerX, p.centerY) {
-                        rotate(p.rotation, pivot = Offset.Zero) {
-                            drawRect(orange, Offset(-bw / 2, -bh / 2), Size(bw, bh), style = Stroke(width = 1.5f * density))
-                        }
-                    }
-                }
             }
             if (!editing) return@Canvas
             val cyan = DepthStudioColors.Cyan
@@ -318,20 +300,5 @@ private fun DrawScope.drawResizeHandles(p: HudPlacement, density: Float, cyan: C
                 }
             }
         }
-    }
-}
-
-/** The Reels safe area: a thin dashed frame just inside the edge of the 9:16 picture, under the HUD. */
-private fun DrawScope.drawSafeArea(w: Float, h: Float, density: Float) {
-    drawRect(Color.White.copy(alpha = 0.85f), Offset(density, density), Size(w - 2 * density, h - 2 * density),
-        style = Stroke(width = 1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * density, 3 * density))))
-    drawIntoCanvas { canvas ->
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(204, 255, 255, 255)
-            textSize = 9 * density
-            isFakeBoldText = true
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
-        canvas.nativeCanvas.drawText("Reels 安全區", w / 2, 14 * density, paint)
     }
 }

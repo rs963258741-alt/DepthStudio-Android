@@ -78,7 +78,6 @@ import com.bananaflow.depthstudio.core.ExportSizing
 import com.bananaflow.depthstudio.core.GarminFitParser
 import com.bananaflow.depthstudio.core.HUDSettings
 import com.bananaflow.depthstudio.core.OutputAspect
-import com.bananaflow.depthstudio.core.ReelsSafeArea
 import com.bananaflow.depthstudio.core.fixed
 import com.bananaflow.depthstudio.export.HudFrameDrawer
 import com.bananaflow.depthstudio.export.HudVideoExporter
@@ -172,8 +171,6 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
         else record?.let { DiveSurfacing.videoTime(it.samples, currentSync) }
     }
     val hudHideTime = if (hud.hidesAfterSurfacing) surfacingVideoTime else null
-    // 1.11 (V2 item 03): the Reels guide on a 9:16 stage only (otherwise 03 shows a hint).
-    val showsReelsGuide = hud.showsReelsSafeArea && ReelsSafeArea.applies(stageRatio)
     val demoReading = remember(interpolator) { interpolator?.reading(11.8) }
     val canExport = playback.hasVideo && samples.size >= 2 && !exporting
     val previewScrolledAway = previewBottom < containerTop + with(density) { 8.dp.toPx() }
@@ -320,7 +317,6 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
             resizableId = "profileBlock",
             onResize = { id, transform, point -> updateHud(hud.withTransform(id, transform).withPosition(id, point)) },
             hidesAll = { playback.hasVideo && DiveSurfacing.hides(playback.currentTime, hudHideTime) },
-            showsSafeArea = showsReelsGuide && surfaceId == "stage",
         ) {
             if (playback.hasVideo) VideoSurface(playback, surfaceId, Modifier.fillMaxSize()) else EmptyStageBackground()
         }
@@ -441,7 +437,6 @@ fun DepthModeScreen(onSwitchMode: () -> Unit) {
                     savedSlots = savedSlots, onSlotsChanged = { savedSlots = hud.savedPresetSlots(store) }, onStatus = { status = it },
                     globalOptions = {
                         SurfacingSwitch(hud.hidesAfterSurfacing, surfacingVideoTime) { updateHud(hud.copy(hidesAfterSurfacing = it)) }
-                        ReelsSafeAreaSwitch(hud.showsReelsSafeArea, stageRatio) { updateHud(hud.copy(showsReelsSafeArea = it)) }
                     },
                 ) {
                     if (selected == "depthGauge") {

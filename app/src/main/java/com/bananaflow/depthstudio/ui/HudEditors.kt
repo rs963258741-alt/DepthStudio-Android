@@ -43,7 +43,6 @@ import com.bananaflow.depthstudio.core.HUDItemStyle
 import com.bananaflow.depthstudio.core.HUDLayoutSettings
 import com.bananaflow.depthstudio.core.HUDTransform
 import com.bananaflow.depthstudio.core.KeyValueStore
-import com.bananaflow.depthstudio.core.ReelsSafeArea
 import com.bananaflow.depthstudio.core.roundedAway
 import kotlin.math.abs
 import kotlin.math.min
@@ -164,7 +163,7 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
     savedSlots: Set<Int>,
     onSlotsChanged: () -> Unit,
     onStatus: (String) -> Unit,
-    /** 1.11: switches for the whole HUD (出水後隱藏所有數據, 顯示 Reels 安全區), after 整體垂直偏移. */
+    /** 1.11: the switch for the whole HUD (出水後隱藏所有數據), after 整體垂直偏移. */
     globalOptions: @Composable () -> Unit = {},
     /** Options of the selected item only (the depth gauge's 「左右鏡像」, 1.8; the trailing lambda). */
     itemOptions: @Composable () -> Unit = {},
@@ -222,7 +221,7 @@ fun <T : HUDLayoutSettings<T>> HudAppearanceContent(
     HelpText("排版模式開啟時，直接拖曳預覽中的任一 HUD 欄位；位置會依畫面比例儲存，項目中心會吸附到畫面正中央（依目前版型）及其他可見欄位。")
 }
 
-private val WarningColor = Color(ReelsSafeArea.WARNING_COLOR.argb)
+private val WarningColor = Color(HUDColor(1.0, 0.58, 0.10).argb)
 
 /**
  * 1.11 (iOS 1.9, V2 item 02): 「出水後隱藏所有數據」 with the surfacing it uses, or the warning
@@ -238,16 +237,6 @@ fun SurfacingSwitch(checked: Boolean, surfacingTime: Double?, onChange: (Boolean
         } else {
             Text("⚠ ${DiveSurfacing.UNKNOWN_MESSAGE}", color = WarningColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
-    }
-}
-
-/** 1.11 (iOS 1.9, V2 item 03): 「顯示 Reels 安全區」 (an editing aid, never in the video). */
-@Composable
-fun ReelsSafeAreaSwitch(checked: Boolean, stageRatio: Double, onChange: (Boolean) -> Unit) {
-    ToggleRow(ReelsSafeArea.TITLE, checked, onChange = onChange)
-    HelpText("以細框標示 Reels 的 9:16 畫面範圍；有欄位超出畫面外時，以橘色外框提醒，仍可自由拖曳。只在編輯時顯示，不會輸出到影片。")
-    if (checked && !ReelsSafeArea.applies(stageRatio)) {
-        Text(ReelsSafeArea.OTHER_RATIO_HINT, color = WarningColor, fontSize = 12.sp)
     }
 }
 

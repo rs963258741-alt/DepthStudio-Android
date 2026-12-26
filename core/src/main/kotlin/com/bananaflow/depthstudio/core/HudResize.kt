@@ -116,11 +116,6 @@ object HUDResize {
         val offset = screen(width / 2 * handle.dx, height / 2 * handle.dy, rotationDegrees)
         return HUDVector(cx + offset.x, cy + offset.y)
     }
-
-    /** The four corners of a rotated box. */
-    fun corners(cx: Double, cy: Double, width: Double, height: Double, rotationDegrees: Double): List<HUDVector> =
-        listOf(HUDResizeHandle.TOP_LEFT, HUDResizeHandle.TOP_RIGHT, HUDResizeHandle.BOTTOM_RIGHT, HUDResizeHandle.BOTTOM_LEFT)
-            .map { point(it, cx, cy, width, height, rotationDegrees) }
 }
 
 /** The depth chart's new size and place after dragging one of its handles, in settings terms. */
@@ -169,42 +164,6 @@ class DepthProfileResize(
         /** Two-finger pinch on the chart: the ratio stays, within 30–300 %. */
         fun pinch(start: HUDTransform, factor: Double): HUDTransform =
             if (!factor.isFinite() || factor <= 0) start else start.copy(scale = (start.scale * factor).clamp(SCALE_MIN, SCALE_MAX))
-    }
-}
-
-/**
- * 1.11 (iOS 1.9, V2 item 03): the Instagram Reels safe area.
- *
- * 1.11.2 (iOS 1.9.2): the safe area is the whole 9:16 picture, as the user defined it: a field only
- * has to stay on the 9:16 screen. No room is kept for Instagram's own title, buttons or caption
- * (1.11.0 and 1.11.1 did). The stage is that picture. The frame and the orange outlines are editing
- * aids only, never in the export.
- */
-object ReelsSafeArea {
-    const val RATIO = 9.0 / 16.0
-    /** The orange of the outlines (iOS `warningColor`). */
-    val WARNING_COLOR = HUDColor(1.0, 0.58, 0.10)
-
-    const val TITLE = "顯示 Reels 安全區"
-    const val OTHER_RATIO_HINT = "Reels 安全區適用 9:16 直式畫面；請把輸出版型選為 9:16 或使用直式影片。不會自動裁切或改變輸出尺寸。"
-
-    /** True for a 9:16 frame (within 1 %). */
-    fun applies(ratio: Double): Boolean = ratio.isFinite() && abs(ratio - RATIO) <= RATIO * 0.01
-
-    data class Area(val left: Double, val top: Double, val right: Double, val bottom: Double)
-
-    /** The safe area of a 9:16 frame: all of it. */
-    fun rect(width: Double, height: Double): Area = Area(0.0, 0.0, width, height)
-
-    /** True when the whole rotated box is on the screen ([slack] for rounding). */
-    fun contains(
-        cx: Double, cy: Double, width: Double, height: Double, rotationDegrees: Double,
-        frameWidth: Double, frameHeight: Double, slack: Double = 0.5,
-    ): Boolean {
-        val area = rect(frameWidth, frameHeight)
-        return HUDResize.corners(cx, cy, width, height, rotationDegrees).all {
-            it.x >= area.left - slack && it.x <= area.right + slack && it.y >= area.top - slack && it.y <= area.bottom + slack
-        }
     }
 }
 

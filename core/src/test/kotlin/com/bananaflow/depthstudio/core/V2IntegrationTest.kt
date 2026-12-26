@@ -102,29 +102,27 @@ class V2IntegrationTest {
         assertEquals(HUDTransform(1.1, 5.0), old.transforms["depthValue"])
         assertTrue(old.gaugeMirrored)
         assertFalse(old.hidesAfterSurfacing)
-        assertFalse(old.showsReelsSafeArea)
         // Drawn as before: the default box, its 大小 applied once.
         val shown = DepthProfileResize(1080.0, 1920.0, old.fontScale, old.transforms["profileBlock"]!!, old.positions["profileBlock"]!!).startShownSize
         assertEquals(1080 * 0.91 * 1.25 * 1.05, shown.first, 1e-6)
         assertEquals(1920 * 0.18 * 1.25 * 1.05, shown.second, 1e-6)
         println("[v2] old settings reopened: chart ${shown.first} × ${shown.second} (box 0.91 × 0.18 × 大小 1.25 × 字體 1.05)")
 
-        // Resize, switch both on, save, reopen.
+        // Resize, switch the hiding on, save, reopen.
         val (t, p) = DepthProfileResize(1080.0, 1920.0, old.fontScale, old.transforms["profileBlock"]!!, old.positions["profileBlock"]!!)
             .apply(HUDResizeHandle.RIGHT, 120.0, 0.0)
         val edited = old.withTransform("profileBlock", t).withPosition("profileBlock", p)
-            .copy(hidesAfterSurfacing = true, showsReelsSafeArea = true)
+            .copy(hidesAfterSurfacing = true)
         edited.save(store)
         val reopened = HUDSettings.load(store)
         assertEquals(edited.transforms["profileBlock"], reopened.transforms["profileBlock"])
         assertEquals(edited.positions["profileBlock"], reopened.positions["profileBlock"])
         assertTrue(reopened.hidesAfterSurfacing)
-        assertTrue(reopened.showsReelsSafeArea)
         val after = DepthProfileResize(1080.0, 1920.0, reopened.fontScale, reopened.transforms["profileBlock"]!!, reopened.positions["profileBlock"]!!).startShownSize
         assertEquals(shown.first + 120, after.first, 1e-6)
         assertEquals(shown.second, after.second, 1e-6)
 
-        // Presets carry the box; 「恢復預設位置」 restores preset 1's box; the switches are not layout.
+        // Presets carry the box; 「恢復預設位置」 restores preset 1's box; the switch is not layout.
         reopened.savePreset(1, store)
         val other = HUDSettings().copy(hidesAfterSurfacing = false)
         val applied = other.applyingPreset(1, store)!!
@@ -132,11 +130,5 @@ class V2IntegrationTest {
         assertFalse("a preset does not switch the hiding on", applied.hidesAfterSurfacing)
         val restored = reopened.withTransform("profileBlock", HUDTransform()).restoringDefaultPositions(store)
         assertEquals(reopened.transforms["profileBlock"], restored.transforms["profileBlock"])
-
-        // Pool: only the Reels switch; an old pool setting opens with it off.
-        store.putString(PoolHUDSettings.STORAGE_KEY, """{"fontScale":1.0}""")
-        assertFalse(PoolHUDSettings.load(store).showsReelsSafeArea)
-        PoolHUDSettings.load(store).copy(showsReelsSafeArea = true).save(store)
-        assertTrue(PoolHUDSettings.load(store).showsReelsSafeArea)
     }
 }

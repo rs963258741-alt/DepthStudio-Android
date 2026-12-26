@@ -87,7 +87,6 @@ import com.bananaflow.depthstudio.core.OutputAspect
 import com.bananaflow.depthstudio.core.PoolFormat
 import com.bananaflow.depthstudio.core.PoolHUDItems
 import com.bananaflow.depthstudio.core.PoolHUDSettings
-import com.bananaflow.depthstudio.core.ReelsSafeArea
 import com.bananaflow.depthstudio.core.PoolMotionSignal
 import com.bananaflow.depthstudio.core.PoolNode
 import com.bananaflow.depthstudio.core.PoolNodeKind
@@ -323,8 +322,6 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
                 val reading = if (playback.hasVideo) line?.reading(playback.currentTime) else line?.let { it.reading(it.startTime + it.totalTime * 0.5) }
                 PoolHudScene.items(shown, line, reading, w, h, flags)
             },
-            // 1.11 (V2 item 03): the Reels guide on the 9:16 main stage only.
-            showsSafeArea = hud.showsReelsSafeArea && ReelsSafeArea.applies(stageRatio) && surfaceId == "stage",
         ) {
             if (playback.hasVideo) VideoSurface(playback, surfaceId, Modifier.fillMaxSize()) else EmptyStageBackground()
         }
@@ -574,9 +571,6 @@ fun PoolModeScreen(onSwitchMode: () -> Unit) {
                     onSelectId = { selected = it }, editing = editing, onEditingChange = { editing = it },
                     originalColor = { PoolHUDSettings.originalColor(it) }, resetAppearance = { PoolHUDSettings() }, store = store,
                     savedSlots = savedSlots, onSlotsChanged = { savedSlots = hud.savedPresetSlots(store) }, onStatus = { status = it },
-                    globalOptions = {
-                        ReelsSafeAreaSwitch(hud.showsReelsSafeArea, stageRatio) { updateHud(hud.copy(showsReelsSafeArea = it)) }
-                    },
                 )
             }
             CollapsibleSection("04 / HUD 資訊顯示與隱藏", "單獨隱藏不會影響其他資訊欄位。", visibilityExpanded, { visibilityExpanded = !visibilityExpanded },

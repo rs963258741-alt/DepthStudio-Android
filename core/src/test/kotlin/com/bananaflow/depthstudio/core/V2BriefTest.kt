@@ -12,7 +12,7 @@ import kotlin.math.sin
 
 /**
  * Port of iOS Version19Tests (logic parts) for the 2026-12-24 V2 brief: the depth chart's own
- * width and height, 「出水後隱藏所有數據」 and the Reels safe area. "[v2]" lines are report data.
+ * width and height and 「出水後隱藏所有數據」. "[v2]" lines are report data.
  */
 class V2BriefTest {
     private fun s(i: Int, t: Double, d: Double) = DiveSample(i, t, d, null)
@@ -91,7 +91,6 @@ class V2BriefTest {
         val legacy = """{"transforms":{"profileBlock":{"scale":1.4,"rotation":10.0}},"gaugeMirrored":true}"""
         val decoded = HUDSettings.decode(legacy)!!.mergingDefaults()
         assertFalse(decoded.hidesAfterSurfacing)
-        assertFalse(decoded.showsReelsSafeArea)
         assertTrue(decoded.gaugeMirrored)
         val t = decoded.transforms["profileBlock"]!!
         assertEquals(1.4, t.scale, 0.0)
@@ -102,7 +101,6 @@ class V2BriefTest {
         assertEquals(3840 * 0.18, h, 1e-6)
         println("[v2] old settings: chart box $w × $h × 大小 ${t.scale} (not applied twice)")
         val pool = PoolHUDSettings.decode("""{"transforms":{"profileBlock":{"scale":1.2,"rotation":0.0,"width":2.0}}}""")!!.mergingDefaults()
-        assertFalse(pool.showsReelsSafeArea)
         assertNull("the pool chart keeps its box", pool.transforms["profileBlock"]!!.width)
 
         // Presets keep the box; other fields never keep one; out-of-range values are clamped.
@@ -154,28 +152,23 @@ class V2BriefTest {
         assertEquals(72.0, manual!!.surfaceTime, 0.0)
     }
 
-    // MARK: 03
+    // MARK: 1.11.3: the Reels safe area is removed
 
-    @Test fun reelsSafeAreaFrameAndCheck() {
-        val area = ReelsSafeArea.rect(1080.0, 1920.0)
-        println("[v2] Reels 1080×1920: x ${area.left}…${area.right}, y ${area.top}…${area.bottom}")
-        assertEquals("the whole 9:16 picture", ReelsSafeArea.Area(0.0, 0.0, 1080.0, 1920.0), area)
-        assertTrue(ReelsSafeArea.applies(1080.0 / 1920))
-        assertTrue(ReelsSafeArea.applies(2160.0 / 3840))
-        assertFalse(ReelsSafeArea.applies(16.0 / 9))
-        assertFalse(ReelsSafeArea.applies(4.0 / 5))
-        fun inside(x: Double, y: Double, w: Double, h: Double, degrees: Double = 0.0) =
-            ReelsSafeArea.contains(x, y, w, h, degrees, 1080.0, 1920.0)
-        assertTrue("the whole picture", inside(540.0, 960.0, 1080.0, 1920.0))
-        assertTrue("where Instagram has its buttons: allowed", inside(960.0, 1700.0, 200.0, 100.0))
-        assertTrue("touching the top left corner", inside(100.0, 50.0, 200.0, 100.0))
-        assertFalse("2 px outside on the left", inside(98.0, 50.0, 200.0, 100.0))
-        assertFalse("right", inside(982.0, 700.0, 200.0, 100.0))
-        assertFalse("top", inside(500.0, 48.0, 200.0, 100.0))
-        assertFalse("bottom", inside(500.0, 1872.0, 200.0, 100.0))
-        assertTrue(inside(500.0, 60.0, 300.0, 100.0))
-        assertFalse("300 tall when turned", inside(500.0, 60.0, 300.0, 100.0, 90.0))
-        val (cw, ch) = DepthProfileBox.size(HUDTransform(), 1080.0, 1920.0)
-        assertTrue("the default chart is on the picture", ReelsSafeArea.contains(540.0, 1920 * 0.89, cw, ch, 0.0, 1080.0, 1920.0))
+    /** Settings of 1.11.0–1.11.2 with 「顯示 Reels 安全區」 on still open; the key is ignored and not written again. */
+    @Test fun settingsWithTheRemovedReelsSwitchStillOpen() {
+        val store = MemoryStore()
+        store.putString(HUDSettings.STORAGE_KEY, """{"positions":{"depthValue":{"x":31.0,"y":42.0}},"transforms":{"profileBlock":{"scale":1.1,"rotation":15.0,"width":1.2,"height":0.12}},"hidesAfterSurfacing":true,"showsReelsSafeArea":true}""")
+        val dive = HUDSettings.load(store)
+        assertEquals(HUDPoint(31.0, 42.0), dive.positions["depthValue"])
+        assertEquals(HUDTransform(1.1, 15.0, 1.2, 0.12), dive.transforms["profileBlock"])
+        assertTrue(dive.hidesAfterSurfacing)
+        dive.save(store)
+        assertFalse(store.getString(HUDSettings.STORAGE_KEY)!!.contains("Reels"))
+        store.putString(PoolHUDSettings.STORAGE_KEY, """{"positions":{"distanceValue":{"x":27.0,"y":33.0}},"fontScale":1.05,"showsReelsSafeArea":true}""")
+        val pool = PoolHUDSettings.load(store)
+        assertEquals(HUDPoint(27.0, 33.0), pool.positions["distanceValue"])
+        assertEquals(1.05, pool.fontScale, 0.0)
+        pool.save(store)
+        assertFalse(store.getString(PoolHUDSettings.STORAGE_KEY)!!.contains("Reels"))
     }
 }

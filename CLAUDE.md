@@ -63,6 +63,8 @@
   `https://github.com/rs963258741-alt/DepthStudio-Android/releases/latest/download/DepthStudio.apk`
 - **Commit message 第一段（到第一個空行為止）會成為 Release 顯示的更新說明**，用繁體中文寫給使用者看；技術細節寫在後面段落。
 - Commit message 含 `[no release]` 時只編譯檢查、不發佈。
+- Google Play 內部測試自動上傳：**只有 push 到 `main`**（或手動 `workflow_dispatch` 勾選 `play_upload`）才會以 `scripts/play-upload.mjs`（Google Play Developer API v3）把上傳金鑰簽署的 `DepthStudio.aab` 送到 internal 軌道；需要 Secret `PLAY_SERVICE_ACCOUNT_JSON`（服務帳戶 `play-upload@bananatrip-21cb2.iam.gserviceaccount.com`）。上傳失敗不影響 Release（`continue-on-error`）。新 App 的第一個 AAB 必須先在 Play Console 手動上傳。目前 repo 沒有 `main` 分支（預設分支是 `claude/depthstudio-android-launch-4d53c6`），建立 `main` 前只能用手動執行上傳。
+- Artifact 上傳步驟為 `continue-on-error`：帳號的 Actions 暫存空間額度滿時不影響 Release。
 
 ### 監看與修正（GitHub MCP 工具）
 

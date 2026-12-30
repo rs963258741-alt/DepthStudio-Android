@@ -21,6 +21,10 @@ on:
         description: "Publish a GitHub Release"
         type: boolean
         default: true
+      play_upload:
+        description: "Upload the AAB to Google Play internal testing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -83,6 +87,8 @@ jobs:
 
       - name: Keep APK, AAB and reports
         if: always()
+        # Artifact storage is shared across the account; a full quota must not block the Release or Play upload.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DepthStudio-run-${{ github.run_number }}
@@ -133,3 +139,25 @@ jobs:
             echo "- Release: ${REPO_URL}/releases/tag/${TAG}"
             echo "- APK: ${REPO_URL}/releases/download/${TAG}/DepthStudio.apk"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to Google Play (internal testing)
+        # Only pushes to main (or a manual run with play_upload checked) go to Google Play.
+        # A Play failure (e.g. the very first AAB must be uploaded by hand in Play Console) does not fail the build.
+        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[no release]')) || inputs.play_upload)
+        continue-on-error: true
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_PACKAGE: com.bananaflow.depthstudio
+          NOTES_INPUT: ${{ inputs.notes }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if [[ -z "${UPLOAD_KEYSTORE:-}" ]]; then
+            echo "::warning::AAB is signed with the preview key; skipping Google Play upload."; exit 0
+          fi
+          if [[ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "### ⏭ Google Play skipped: PLAY_SERVICE_ACCOUNT_JSON is not set" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          NOTES="${NOTES_INPUT:-}"
+          [[ -n "$NOTES" ]] || NOTES="$(printf '%s\n' "${COMMIT_MESSAGE:-Manual build}" | awk 'BEGIN { RS = "" } NR == 1 { print; exit }')"
+          node scripts/play-upload.mjs dist/DepthStudio.aab internal "$NOTES"
+          echo "### ✅ Google Play internal testing: Depth Studio ${APP_VERSION} (versionCode ${APP_BUILD_NUMBER})" >> "$GITHUB_STEP_SUMMARY"

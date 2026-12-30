@@ -18,13 +18,9 @@ on:
         required: false
         default: ""
       publish:
-        description: "Publish a GitHub Release"
+        description: "Publish a GitHub Release (and upload the AAB to Google Play internal testing)"
         type: boolean
         default: true
-      play_upload:
-        description: "Upload the AAB to Google Play internal testing"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -141,9 +137,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload to Google Play (internal testing)
-        # Only pushes to main (or a manual run with play_upload checked) go to Google Play.
-        # A Play failure (e.g. the very first AAB must be uploaded by hand in Play Console) does not fail the build.
-        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[no release]')) || inputs.play_upload)
+        # Every published Release (push to main or claude/** without [no release], or a manual run with publish)
+        # also goes to Google Play internal testing. A Play failure does not fail the build or the Release.
+        if: success() && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[no release]')) || inputs.publish)
         continue-on-error: true
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
